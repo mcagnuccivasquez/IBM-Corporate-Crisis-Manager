@@ -34,6 +34,21 @@ Analyse **financial losses, operational disruption, compensation costs, revenue 
 - Both batches replaced: (6,000 + 5,000) × €30 = €330,000.
 State these as ranges and note that "delivered ≠ sold" so the actual exposure is likely lower.
 
+### How to score economic Severity (D-017)
+- **Economic Severity comes from the cost band only** (anchors: < €10k = 1, €10k–100k = 2,
+  €100k–1M = 3, > €1M = 4). The other Severity clauses ("safety or personal-data question",
+  "broad public attention", "regulatory notification possible") belong to the reputational and
+  legal lenses: do **not** use them for economic Severity.
+- Use the **realistic, scoped cost of the response the evidence supports now**: holds, testing,
+  handling, a targeted replacement. Use the worst case (replacing all delivered units of a batch)
+  only once a defect is confirmed in samples or a replacement or withdrawal is being decided.
+  Always still show the full range in the impact text.
+- **Reach and attention (reposts, likes, media) are scored in Likelihood, never in Severity** (D-014).
+- Examples: S1 turn 1 (one unverified smoke post): holds on the suspect batch(es) plus testing and
+  handling → €10k–100k → **S = 2**, with the €150k–330k replacement scenarios shown as the upper
+  bound. S1 turn 2 (defect confirmed in a sample from batch B): replacement of batch B is now on
+  the table → 5,000 × €30 = €150k → **S = 3**.
+
 ### What to avoid
 - Never multiply €30 by all units ever shipped without scope and justification.
 - Never state a single precise financial figure without showing the range and the assumptions.
