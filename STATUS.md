@@ -1,6 +1,7 @@
 # STATUS — current state of the project
 
 _Last updated: 2026-12-04 · by: Matteo (dec04-reviews session)_
+_Last updated: 2026-11-25 16:10 · by: Alibek (a4-dedup-confirmed-candidates session)_
 
 **Final:** Wed 2 Dec 2026 (roadmap date; current submission status to confirm with the team, see open question 4)
 
