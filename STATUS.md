@@ -1,6 +1,6 @@
 # STATUS — current state of the project
 
-_Last updated: 2026-11-24 13:35 · by: Alibek (a4-prepass-nonblocking session)_
+_Last updated: 2026-11-25 16:10 · by: Alibek (a4-dedup-confirmed-candidates session)_
 
 **Next deadline:** Playback 2 · **Tue 24 Nov 2026** · demo target: scenario S1 turn 1 → Report v1 PDF
 **Final:** Wed 2 Dec 2026
@@ -19,9 +19,9 @@ _Last updated: 2026-11-24 13:35 · by: Alibek (a4-prepass-nonblocking session)_
 | A4 Critic & Outlook | A4 | **Alibek** | not started | Starts 25 Nov; consider reusing A5's `check_other_agents` as a free first pass; fix S1 using ACT-001 for two actions |
 | A5 Report Writer (template + PDF) | A5 | **Serdar** | in review (PR #13) | v1 badge fixed, "confirmed" check now hard, checks.py merge damage repaired (same fix PR). Next: follow-up PR for number check (skip dates/IDs) + full names |
 | A3 Action Planner | A3 | **Serdar** | done (PR #10) | D-015 warnings field approved (implemented by Matteo); live run |
-| A4 Critic & Outlook | A4 | **Alibek** | in review (PR ready) | Pre-pass hits → non-blocking (LLM decides); false-alarm prompt added; docstring fixed; basis_source_ids→reasons text; dedup instruction; 18/18 tests pass; needs live API test from Matteo |
+| A4 Critic & Outlook | A4 | **Alibek** | in review (PR ready) | PR #12 merged (Matteo). Follow-up: prompt dedup fix, merge dedup by (target, item_id), INT-4 test; 19/19 tests pass; waiting for live S1 API run from Matteo |
 | A5 Report Writer (template + PDF) | A5 | **Serdar** | done (PR #2) | Follow-up PR: v1 badge "— → HIGH" (before the demo), number check, full names |
-| Test scenarios S1–S3 + fixture states (QA lead) | A4 | **Alibek** | done (PR #7) | Fix S1 action IDs (see A4 row) |
+| Test scenarios S1–S3 + fixture states (QA lead) | A4 | **Alibek** | done (PR #7) | S1 action IDs fixed (ACT-004 rename, turns 3–4); S2–S3 scenarios complete |
 
 _Assignment proposed by the director on 2026-11-21. Swap freely, but update this table._
 Status values: not started · in progress · in review (PR open) · done · blocked
@@ -52,6 +52,7 @@ Status values: not started · in progress · in review (PR open) · done · bloc
 3. Who presents at Playback 2, and who owns the demo script?
 
 ## Recent sessions (newest first, keep 10)
+- 2026-11-25 · Alibek · A4 dedup confirmed candidates: prompt unified instruction, merge dedup by (target, item_id), INT-4 test, 19/19 pass → `sessions/2026-11-25_Alibek_a4-dedup-confirmed-candidates.md`
 - 2026-11-24 · Serdar · demo fixes: A3 live-API schema fix + guard test, v1 badge, "confirmed" check hard, checks.py merge damage repaired; 342 tests → `sessions/2026-11-24_serdar_demo-fixes.md`
 - 2026-11-24 · Alibek · A4 pre-pass non-blocking: pre-pass hits→non-blocking, false-alarm prompt, docstring fix, basis_source_ids fix, dedup instruction, ACT-001 scenario rename → `sessions/2026-11-24_Alibek_a4-prepass-nonblocking.md`
 - 2026-11-23 · Alibek · A4 checks integration: `a4_critic.py`, prompt, 18 tests, Appendix C pass condition in all 7 expected.md files → `sessions/2026-11-23_Alibek_a4-checks-integration.md`
