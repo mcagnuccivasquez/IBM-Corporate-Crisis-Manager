@@ -95,17 +95,21 @@ def a4(state: CaseState, turn: TurnInput) -> A4Output:
     # Build user content for the LLM
     prev_qa_summary = ""
     if prepass:
-        lines = [f"  - [candidate] {i.problem}" for i in prepass]
+        lines = [
+            f"  - [candidate] target={i.target} item_id={i.item_id or 'none'} | {i.problem}"
+            for i in prepass
+        ]
         prev_qa_summary = (
             "\n\n<pre_pass_issues>\n"
             "The following issues were found by the automated pre-pass before your review.\n"
             "They are automatic candidates and can be false alarms — for example, a quoted banned\n"
             "phrase vs. one that is actually asserted. For each one, judge whether the text truly\n"
-            "asserts the phrase or exposes personal data in wording meant for the public. Mark it\n"
-            "blocking (T11) only if it does; if it is a quotation or a note about what to avoid,\n"
-            "mark it non-blocking or omit it.\n"
-            "Do NOT repeat or rephrase these issues in your own qa.issues — they will be appended\n"
-            "automatically. Only add your own independent findings:\n"
+            "asserts the phrase or exposes personal data in wording meant for the public (a poster's\n"
+            "social handle is allowed in the internal report, D-016).\n"
+            "- If you confirm a candidate as a real problem, report it as your OWN blocking issue\n"
+            "  with the same target and item_id shown below (it then replaces the candidate).\n"
+            "- If it is a false alarm, ignore it: do not repeat or rephrase it. Unconfirmed\n"
+            "  candidates are appended automatically as non-blocking notes.\n"
             + "\n".join(lines)
             + "\n</pre_pass_issues>"
         )

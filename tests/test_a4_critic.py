@@ -452,6 +452,25 @@ class TestA4Integration:
         assert isinstance(user_msg, str), "user_content should be a string"
         assert "pre_pass_issues" in user_msg, "Pre-pass block must appear in LLM user content"
 
+    def test_prepass_block_lets_llm_confirm_candidates(self, monkeypatch):
+        """The inline instructions match the prompt: confirmed candidates are reported as the
+        LLM's own blocking issue with the same target/item_id (shown per candidate); there is
+        no blanket "do not repeat" that would stop a real T11 problem from blocking."""
+        s = mutate_action(
+            state_dict(), "ACT-002", "what_it_does",
+            "Third-party independent tests confirmed the batch is safe."
+        )
+        state = CaseState.model_validate(s)
+        fc = FakeClient(_pass_payload())
+        monkeypatch.setattr("src.llm.get_client", lambda: fc)
+
+        a4.a4(state, TURN1)
+
+        user_msg = fc.calls[0]["messages"][-1]["content"]
+        assert "target=A3 item_id=ACT-002" in user_msg
+        assert "same target and item_id" in user_msg
+        assert "Do NOT repeat or rephrase these issues" not in user_msg
+
     def test_no_prepass_no_preamble_when_clean(self, monkeypatch):
         """No <pre_pass_issues> block sent to the LLM when the pre-pass is clean."""
         state = load_state()
