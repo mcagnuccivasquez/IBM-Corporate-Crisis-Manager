@@ -250,17 +250,17 @@ Likelihood is about the **world** (exposure, spread, mechanism). Evidence streng
 
 ## 7. Report structure (fixed every version — A5)
 
-0. Header: case ID, version, timestamp, status, **Risk: previous → current**, evidence confidence, focus
+0. Page 1 briefing: case ID, **version and the one it replaces**, timestamp, status, focus · **Risk: previous → current** on a 4-step scale, with the level per version · evidence confidence (separate) · *(closed only)* closure box · executive summary · evidence and action counts · P1 actions · what changed (top 5) · open questions (top 4) · how to read the codes
 1. Situation
 2. Evidence: confirmed / unconfirmed / disproved-or-misleading (tables with source IDs)
-3. Risk and reasons (domain matrix, floors applied, reasons)
+3. Risk and reasons (domain matrix, floors applied, reasons, how the overall level was set)
 4. Impacts: reputational, economic, legal/regulatory (incl. "if left unaddressed")
 5. Stakeholders
-6. Action plan (ID, action, what it does, owner, timing, priority, status, basis, expected effect)
-7. Outlook if priority actions succeed (residual risk, assumptions, what cannot be estimated)
-8. Changes since previous version and open questions
+6. Action plan (ID, action, what it does, owner, timing, priority, status, basis, expected effect), ending with **Outlook if the P1 actions succeed** (residual risk, why, assumptions, what cannot be estimated, pattern warnings)
+7. Changes since the previous version (risk previous → current with the reason, new evidence, claim changes, action changes)
+8. Open questions (with owner)
 9. *(Closed cases only)* Remaining risk, open actions, conditions for reopening
-- Appendix A: sources cited · Appendix B: risk method · Appendix C: QA notes / agent trace
+- Appendix A: sources cited · Appendix B: risk method · Appendix C: quality checks (narrative, case data, safety net), unresolved QA notes, claim and action history
 
 ---
 
@@ -390,3 +390,4 @@ Each agent module exposes one function: `run(state: CaseState, turn: TurnInput) 
 | D-016 | 2026-11-24 | Social handles: the public handle of a person who posted about the incident (e.g. `@lena_m`) **may appear in the internal report** (claims, impacts, open questions, internal action descriptions, narrative) and must **never appear in public-facing wording** (holding statements, social replies, press drafts). Emails, phone numbers and customer names stay flagged everywhere. Follow-ups: `checks.py` stops flagging handles as personal data (Serdar); A4 judges handles only in public-facing drafts and marks those blocking (Alibek) | The team needs the handle to identify and follow up the post (e.g. "contact @lena_m privately"); flagging it everywhere produced blocking false alarms and revise loops in the first live S1 run. Publishing it is what KB-04/T11 forbid |
 | D-017 | 2026-12-04 | Economic Severity = cost band only, from the realistic scoped cost the evidence supports now; the worst case (all delivered units) only once a defect is confirmed or a replacement/withdrawal is being decided, always shown as the upper bound. Non-cost anchor clauses apply to reputational/legal. Implemented in `a2_economic.md` (Junda's file). Answers Junda's question from the live S1 run (A2b gave S=3 from reach + worst-case cost; scenario expects 2) | Keeps reach in Likelihood only (D-014) and stops the three domains double-counting one viral post; matches all scenario expectations (S1 t1 = 2, t2 = 3, S3 = 1) |
 | D-018 | 2026-12-05 | Host the web app on **Railway** from the GitHub repo, as a Docker image (`Dockerfile`: Python 3.13 + Playwright Chromium; `railway.json` health check `/_stcore/health`); cases on a Railway volume at `/data` (`ACME_CASES_DIR=/data/cases`); `ANTHROPIC_API_KEY` as a Railway variable. No login screen (Matteo's choice): protection = unpublished URL + a spend limit on the key. Local runs stay localhost-only | Lets the team and instructors use the app without installing it. Revisits D-007's "no Railway": D-007 was about building the system without extra infrastructure; this only hosts the finished app, and Railway's default build can't find `src/app.py` or install Chromium, hence the Dockerfile |
+| D-019 | 2026-12-05 | Report section numbering follows Serdar's A5 redesign (PR #21): Outlook moves to the end of 6 (Action plan), 7 = Changes since the previous version, 8 = Open questions, 9 = Closure; page 1 becomes a briefing (risk scale and trend, closure box, counts, P1 actions, top changes and open questions). §7 updated; content and order unchanged | The outlook answers "what if the actions work", so it reads best right after the action plan; open questions are a to-do list for the next version and get their own section. No scenario file or agent refers to the old numbers (checked by Serdar and Matteo) |
