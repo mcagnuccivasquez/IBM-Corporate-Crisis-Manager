@@ -166,3 +166,111 @@ def test_cost_estimate_uses_cache_prices():
     usage = SimpleNamespace(input_tokens=1_000_000, cache_creation_input_tokens=0, cache_read_input_tokens=1_000_000, output_tokens=0)
     assert llm.estimate_cost("claude-opus-5-5", usage) == pytest.approx(4.20)
     assert llm.estimate_cost("unknown-model", usage) is None
+
+
+# ---------------------------------------------------------------------------
+# Connection drops while the answer is streaming (SDK retries don't cover these)
+# ---------------------------------------------------------------------------
+
+import anthropic  # noqa: E402
+import httpx2  # noqa: E402
+
+_REQ = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
+_GOOD = json.dumps({"summary": "ok", "source_ids": ["U-01"]})
+
+
+def _timeout():
+    return anthropic.APITimeoutError(request=_REQ)
+
+
+def _stream_error(error_type: str):
+    """An error event inside a 200 stream, as the SDK raises it."""
+    body = {"type": "error", "error": {"type": error_type, "message": "x"}}
+    return anthropic.APIStatusError(str(body), response=httpx2.Response(200, request=_REQ), body=body)
+
+
+class StreamingClient:
+    """Like FakeClient, but the stream yields events; each plan item is a response or an
+    (exception, events_before_error) pair. events_before_error=0 = failed before streaming."""
+
+    def __init__(self, *plan):
+        self.plan = list(plan)
+        self.calls: list[dict] = []
+        self.beta = SimpleNamespace(messages=SimpleNamespace(stream=self._stream))
+
+    def _stream(self, **kwargs):
+        self.calls.append({**kwargs, "messages": list(kwargs["messages"])})
+        item = self.plan.pop(0)
+
+        class _Stream:
+            def __iter__(self_inner):
+                if isinstance(item, tuple):
+                    exc, n = item
+                    yield from range(n)
+                    raise exc
+                yield from range(3)
+
+            def get_final_message(self_inner):
+                return item
+
+        class _Ctx:
+            def __enter__(self_inner):
+                if isinstance(item, tuple) and item[1] == 0:
+                    raise item[0]
+                return _Stream()
+
+            def __exit__(self_inner, *exc):
+                return False
+
+        return _Ctx()
+
+
+@pytest.fixture
+def no_wait(monkeypatch):
+    monkeypatch.setattr(llm, "RECONNECT_DELAY_S", 0)
+
+
+def test_drop_mid_stream_is_retried_and_logged(tmp_cases, no_wait):
+    client = StreamingClient((_timeout(), 5), _response(_GOOD))
+    out = llm.call_structured("A3", "p", "x", Out, case_id="CASE-001", client=client)
+    assert out.summary == "ok" and len(client.calls) == 2
+    assert client.calls[0]["messages"] == client.calls[1]["messages"]  # same request re-sent
+    rows = _trace(tmp_cases)
+    assert rows[0]["ok"] is False and rows[0]["mid_stream"] is True and "APITimeoutError" in rows[0]["error"]
+    assert rows[1]["ok"] is True and rows[1]["reconnect"] == 1
+
+
+def test_overloaded_event_mid_stream_is_retried(no_wait):
+    client = StreamingClient((_stream_error("overloaded_error"), 2), _response(_GOOD))
+    assert llm.call_structured("A3", "p", "x", Out, client=client).summary == "ok"
+    assert len(client.calls) == 2
+
+
+def test_gives_up_after_the_reconnects(no_wait):
+    client = StreamingClient(*[(_timeout(), 4)] * (llm.STREAM_RECONNECTS + 1))
+    with pytest.raises(llm.LLMError, match=r"mid-stream \(3 tries\)"):
+        llm.call_structured("A3", "p", "x", Out, client=client)
+    assert len(client.calls) == llm.STREAM_RECONNECTS + 1
+
+
+def test_error_before_streaming_is_left_to_the_sdk(no_wait):
+    """Before the first event the SDK has already retried (max_retries): no extra loop here."""
+    client = StreamingClient((_timeout(), 0), _response(_GOOD))
+    with pytest.raises(llm.LLMError, match="after SDK retries"):
+        llm.call_structured("A3", "p", "x", Out, client=client)
+    assert len(client.calls) == 1
+
+
+def test_non_transient_error_mid_stream_is_not_retried(no_wait):
+    client = StreamingClient((_stream_error("invalid_request_error"), 3), _response(_GOOD))
+    with pytest.raises(llm.LLMError):
+        llm.call_structured("A3", "p", "x", Out, client=client)
+    assert len(client.calls) == 1
+
+
+def test_reconnect_works_on_the_validation_retry_too(no_wait):
+    """A drop during the second (validation) attempt re-sends that attempt, history included."""
+    client = StreamingClient(_response("{not json"), (_timeout(), 2), _response(_GOOD))
+    assert llm.call_structured("A3", "p", "x", Out, client=client).summary == "ok"
+    assert len(client.calls) == 3 and client.calls[1]["messages"] == client.calls[2]["messages"]
+    assert len(client.calls[2]["messages"]) == 3  # user, assistant (bad JSON), correction request
