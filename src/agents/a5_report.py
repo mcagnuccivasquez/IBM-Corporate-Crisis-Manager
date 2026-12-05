@@ -145,8 +145,13 @@ def run(state: CaseState, turn: TurnInput | None = None, prev_state: CaseState |
     `prev_state` is not needed: A0 has already built this version's changelog entry, which
     carries the previous risk level and the changes. `client` is only for tests (fake Claude).
     """
+    from src.report.render import integrity_warnings  # session 6: unknown citations, version gaps
+
     data = state.model_dump(mode="json") if hasattr(state, "model_dump") else copy.deepcopy(state)
     narrative, warnings = write_narrative(data, client=client)
+    # returned to the orchestrator (never a crash, never a silent drop); the report shows them
+    # under "Checks on the case data"
+    warnings = warnings + [f"Case data: {w}" for w in integrity_warnings(data)]
     return A5Output(
         narrative=narrative,
         changes_summary=narrative.get("changes_summary", ""),

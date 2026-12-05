@@ -2,25 +2,108 @@
 
 > **New chat? Load in this order:** `AGENTS.md` → `STATUS.md` → `PROJECT.md` (esp. §4 actions, §8 KB) → this file.
 > **Owns:** `src/agents/a3_actions.py`, `src/prompts/a3_actions.md`, `tests/test_a3_*.py`.
-> **Updated 2026-11-23 (Serdar, session 3):** output section now follows the pipeline contract (`A3Output`), code-built records, checks (§4b). Listed under *Needs director review* in `sessions/2026-11-23_serdar_a3-actions.md`.
+> **Owner:** Serdar. History: session 3 (built, PR #10), session 4 (live-API schema fix, PR #13), session 5 (multi-turn S1, Matteo's points), session 6 (production-quality brief: state machine, coverage, S3 trap, graceful failure, this document).
 > Replaces the original 3a/3b/3c split (D-003): one planner sees all three domains and produces **one coherent plan**.
 
-## 1. Mission
-Maintain the **action register**: what ACME should do, why (grounded in precedent or policy), who owns it, by when, and the current status of each action. Also produce the **stakeholder map**.
-A3 drafts and recommends. It never claims anything was done unless the user said so.
+## 1. Role
+A3 turns the current picture of the crisis (A1's evidence, A2's impacts and the risk level, the stakeholders, the plan so far and the user's latest update) into a **prioritised, grounded action plan with owners and timing**, and keeps that plan **consistent from one report version to the next**. It also keeps the **stakeholder map**.
+A3 **drafts and recommends**. It never executes recalls, notifications or public posts, and never claims something was done unless the user said so.
 
-## 2. Input
-`claims`, `impacts` (3 domains), `risk`, `focus`, previous `actions` + `stakeholders`, the current turn's user text (for status updates), A4 issues (on a revise run), KB (cached).
+Requirements it covers (PROJECT §2): R8 stakeholders, R9 priority actions with owners and timing + ≥ 2 options for major decisions, R10 what each action does, R11 status tracking up to "proven to work", R18 drafts only. R13 (changes per version) together with A0's diff.
 
-## 3. Output (pipeline contract, `src/contracts.py`)
-`run(state, turn) -> A3Output(actions=[...], stakeholders=[...])`
-- `actions`: only **new or changed** actions, as full `Action` objects. A0 merges them by ID, never deletes, and rejects an update that does not keep the earlier `status_history` entries.
-- `stakeholders`: the full current map (replaces the previous one; an empty list keeps the old map).
-- No `closure_open_actions`: on CLOSE the pipeline computes `closure.open_actions` itself (statuses proposed / approved / in_progress).
-- On an A4 REVISE targeting A3, A3 runs once more and finds the critic's issues in `state.qa.issues` (target `A3`).
-- API errors (`LLMError`) go up to the pipeline, like A1/A2.
+## 2. Inputs and outputs
+| | |
+|---|---|
+| **Called by** | A0 (`src/pipeline.py`), every NEW_INFO / ACTION_UPDATE / CLOSE turn, after A1 → A2 → risk; once more if A4 says REVISE for A3 |
+| **Reads** | claims (A1), sources incl. `sources_registered_this_turn`, the 3 impacts + risk (A2, `risk.py`), focus, the action register and stakeholders so far, open questions, this turn's user message, A4's unresolved issues for A3. The KB (13 files) comes with every call (`llm.py`, cached) |
+| **Returns** | `A3Output(actions, stakeholders, warnings)` (`src/contracts.py`): only **new or changed** actions as full `Action` records; the full stakeholder map when it changed (`[]` keeps the old one); warnings (D-015) |
+| **Consumed by** | A0 merges actions by ID and never deletes; it turns each warning into a non-blocking `QAIssue(target="A3")`. A4 criticises the plan. A5 prints section 6 (action plan), page 1 (P1 actions), section 8 (action changes via A0's `diff.py`), section 9 (open actions on close) and Appendix C (A3 notes). On CLOSE, `closure.open_actions` is computed by the pipeline and `reopen_conditions` come from A4 |
 
-**How the records are built (session 3 design):** the LLM returns a short *plan*, and **code** builds the `Action` records:
+## 3. Rules (in the prompt **and** enforced in code where possible)
+1. **Grounded.** Every action cites ACME files or incident sources (`basis_source_ids`), or says "no precedent / general knowledge". Unknown IDs are rejected.
+2. **Evidence status.** An action resting only on an unconfirmed claim is an investigation or a proportionate precaution. Never act on a disproved or misleading claim; if every claim is disproved/misleading (e.g. an old post re-shared), no hold, recall or escalation: a factual clarification instead (scenario S3).
+3. **Source category.** Historical cases (KB-06…KB-09) justify an approach, never a current fact; SC-219 is not generalised; the #4471 cable explanation never closes a smoke report. An informal note (KB-10) cannot be the only basis of a P1 action.
+4. **Policy and people.** Owners and approvers only from the contact sheet (KB-02). CEO approves recalls/withdrawals/large remedies (KB-12); Sophie Laurent for injury, authority or personal data; Elena Rossi for public/media messages; Maya Chen for technical wording. No remote fix for PCX-100 (KB-03); never ask for passwords or recordings (KB-04).
+5. **No execution.** External steps are preparation for a human decision; public texts are drafts marked **"DRAFT – requires approval by …"** (no social handles in them, D-016; no "all units tested" / "authorities contacted" / "independent tests" unless true, KB-10).
+6. **Lifecycle honesty.** A status moves only on a fact the user reported this turn, citing this turn's evidence; `verified_*` only after `completed` in an earlier version. `completed` ≠ `verified_effective`.
+7. **Continuity.** Same ID for the same action across versions; progress reported in plain words updates the existing action (matched by meaning), it is never re-created. Nothing is deleted: an action is `dropped` with a reason. Revisions without a status change keep their reason in the history.
+8. **Coverage.** Every Medium+ impact has at least one action; every High/Critical impact has at least one **P1** action (or an explicit "no action, because …").
+9. **Short and plain.** v1: the 5–7 actions that matter now; short texts, ≤ 3 options, each ending with its probable result; `expected_effect` is an observable result.
+
+## 4. Priority and timing
+| Priority | Meaning | Typical actions | Timing |
+|---|---|---|---|
+| **P1** | Now | Containment/safety for a High/Critical impact, evidence capture, anything with an external deadline, investigations whose result could change the risk level | within 24h (sooner at Critical) |
+| **P2** | This week | Remediation, stakeholder outreach, follow-up investigations, monitoring a trend | 1–7 days |
+| **P3** | Later | Prevention and improvement (e.g. the incident playbook, KB-02/05/10) | > 7 days or ongoing |
+
+The AI assigns the priority from this table (it is in the prompt); code warns when a P1 action's timing is not "now / within 24h" and when a High/Critical impact has no P1 action. *Why not a fully computed priority:* see Design decision 6.
+
+## 5. Status state machine (code: `ALLOWED_TRANSITIONS`, `transition_allowed`)
+```mermaid
+stateDiagram-v2
+    [*] --> proposed
+    [*] --> approved: user reports it
+    [*] --> in_progress: user reports it
+    [*] --> completed: user reports it
+    proposed --> approved
+    proposed --> in_progress
+    proposed --> completed
+    proposed --> dropped
+    approved --> in_progress
+    approved --> completed
+    approved --> dropped
+    in_progress --> completed
+    in_progress --> dropped
+    completed --> verified_effective: observed result, later version
+    completed --> verified_ineffective: observed result, later version
+    verified_effective --> [*]
+    verified_ineffective --> [*]: propose a follow-up action
+    dropped --> [*]
+```
+Every move needs a user-reported fact in this turn and cites this turn's evidence (`result_evidence_source_ids`; `dropped`/`proposed` excepted). Any other move is rejected (hard check → retry); if the AI insists, the move is **not applied** and the previous version of the action stays, with a note in Appendix C.
+
+## 6. Code vs. AI
+| The AI (Sonnet 5.5, effort high, one structured call via `llm.call_structured`) | Code (deterministic, unit-tested) |
+|---|---|
+| Which actions are needed, their wording, rationale, options with probable results, draft statements, stakeholder map | Action IDs (continue, never reused) and the records themselves |
+| Matching the user's plain-words progress to an existing action | Status state machine, "verified only after completed", this turn's evidence |
+| Choosing P1/P2/P3 from the table | Coverage (Medium → action, High/Critical → P1 action), P1 timing |
+| Reasons for every change | History entries (status changes **and** revisions), duplicate detection |
+| | Source validation (registry + KB), KB-02 people, banned phrases, personal data, handles in drafts, S3 trap |
+| | A0's `diff.py` computes the per-version action changes shown in the report |
+
+## 7. Validation pipeline (per version)
+1. **Input:** compact JSON of the case (claims, sources, impacts, risk, register, stakeholders, open questions, this turn, `sources_registered_this_turn`, A4 issues for A3). The KB is in the cached system prompt.
+2. **One call** with a strict schema (`A3Plan`: every field required, nothing nullable, see §9).
+3. **Hard checks** run inside `call_structured(check=…)`; any problem → **one retry** with the list of problems.
+4. **Build the records** in code (`assemble`).
+5. **Finalize:** illegal status moves are not applied, unknown source IDs are removed; each fix becomes a warning.
+6. **Soft checks** → warnings (coverage, options, approvers, informal-only P1, DRAFT label, P1 timing, plan size, progress without a status change). No change at all → the AI's `no_change_reason` is shown.
+7. **Never crash the run:** if the call fails (timeout, API error, invalid twice), A3 returns no changes and a warning; the previous plan stays and the version is still produced (session 6, after the 24 Nov timeout).
+
+## 8. Checks
+| Check | Kind |
+|---|---|
+| Owner, approver or stakeholder contact not on the KB-02 contact sheet | hard |
+| Unknown `basis_source_ids`; `result_evidence_source_ids` not registered evidence about this incident (KB files can't prove a result) | hard |
+| Change to an unknown action, or the same action changed twice; empty reason | hard |
+| Invalid action (e.g. `verified_*` without result evidence) | hard |
+| New action that repeats (or nearly repeats) a live action's title: update it in `changes` | hard |
+| Status move not allowed by the state machine; `verified_*` not after `completed` | hard |
+| Status change without this turn's evidence; status change when the user reported nothing | hard |
+| Containment (hold/recall/withdrawal) when every claim is disproved or misleading (S3) | hard |
+| Banned phrases (KB-03/04/09/10, S2) and personal data in A3's texts; social handle in a DRAFT (D-016) | hard |
+| Empty title or `what_it_does`; `focus_related` missing when the case has a focus | hard |
+| High/Critical impact without an action / without a P1 action; Medium impact without an action | soft |
+| Major decision without ≥ 2 options and exactly one chosen | soft |
+| Recall/withdrawal without the CEO; injury/authority/personal-data action without Legal/DPO; public statement without Elena Rossi | soft |
+| P1 action based only on an informal note; communication action without a DRAFT text; P1 timing not within 24h | soft |
+| No basis and no "no precedent" label; empty `expected_effect`; > 7 new actions; progress reported but no status changed; no stakeholder map in v1 | soft |
+
+Content checks only look at new or substantively changed actions (a change of the focus flag alone does not re-criticise old content).
+
+## 9. The plan format (LLM output, `A3Plan`)
 ```json
 {
   "new_actions": [ { "title": "...", "what_it_does": "...", "owner": "...", "approver": "", "timing": "within 24h", "priority": "P1",
@@ -30,67 +113,36 @@ A3 drafts and recommends. It never claims anything was done unless the user said
                      "title": "", "what_it_does": "", "owner": "", "approver": "", "timing": "", "priority": "unchanged",
                      "focus_related": "unchanged", "domains": [], "options_considered": [], "basis_source_ids": [], "expected_effect": "" } ],
   "stakeholders": [ { "name": "...", "type": "external", "interest": "...", "impact": "...", "acme_contact": "" } ],
-  "no_action_reasons": [ "economic: no action, because …" ]
+  "no_action_reasons": [ "economic: no action, because …" ],
+  "no_change_reason": ""
 }
 ```
-**Plan format rule (session 4, live API):** the API compiles the plan schema into a grammar and rejected the first version as too large (31 optional + 15 nullable fields). So every plan field is **required** and **nothing is nullable**; "none / unchanged" is written as `""` (text), `[]` (list) or `"unchanged"` (`new_status`, `priority`, `focus_related` = `"true"`/`"false"`/`"unchanged"`). Stakeholders and options use plan-local models (`PlanStakeholder` with `acme_contact` `""` = none, `PlanOption`), converted to the contract in code. An offline test guards this.
+Every field is **required** and **nothing is nullable**: the live API compiles the schema into a grammar and rejected the first version (31 optional + 15 nullable fields). "None / unchanged" = `""`, `[]` or `"unchanged"`. An offline test fails if an optional or nullable field is added again.
 
-Code assigns new IDs (continuing the numbering, never reused), writes a `status_history` entry for this version for every status change (with the reason), keeps all earlier entries, and keeps `status` equal to the last entry. A new action starts as `proposed`, or at the status the **user** reported (approved / in_progress / completed, never verified). Without a case focus, `focus_related` is always `null` (D-013).
+## 10. Design decisions (for the review)
+1. **The AI writes a plan; code writes the records.** *Rejected:* letting the AI return full `Action` objects. It could reuse IDs, break the history or forget the version; code makes those errors impossible instead of merely unlikely.
+2. **Required-only schema with sentinel values.** *Rejected:* optional/nullable fields (natural in Python). The live API refused the grammar as too large; `""`/`[]`/`"unchanged"` keep it small, and a guard test keeps it that way.
+3. **Hard vs soft checks with one shared retry.** *Rejected:* retrying on every finding, or never retrying. Reliable rules (people, sources, state machine, banned phrases) deserve a retry; heuristics (coverage, timing words) would cause useless retries, so they only warn, visibly, in Appendix C.
+4. **Status needs a user-reported fact and this turn's evidence; "verified" only after "completed".** *Rejected:* letting the AI infer progress, or allowing done → verified in one step. That would let the risk drop under F4 without proof and confuse "done" with "worked".
+5. **Never delete, never crash.** *Rejected:* removing obsolete actions, or failing the version when A3 fails. Actions are dropped with a reason; on an AI failure the previous plan stays and the report says so. A crisis report with yesterday's plan is better than no report.
+6. **Priority by the AI from a written table, not a computed formula.** *Rejected:* a deterministic priority function. The brief's table contradicted our own scenarios (S1 expects "monitor the ticket trend" and "test batch A" as P2), and needed new contract fields (action type). The table is in the prompt; code checks the parts that are certain (P1 timing, P1 coverage of High impacts).
+7. **One planner, not three (D-003).** *Rejected:* 3a/3b/3c per domain. Actions are cross-functional (a hold is economic, legal and reputational), three planners would conflict or duplicate; the prompt still works through the three lenses before consolidating.
 
-## 4. Planning rules
-1. **Cover the impacts.** Every High/Critical domain impact gets at least one action, or an explicit "no action, because…".
-2. **Options for major decisions.** Any action with significant cost, market, or legal consequence (holds, replacements, withdrawals, public statements, notifications) needs **≥2 options** in `options_considered`, with pros/cons, the probable result, and which one is recommended and why.
-3. **Grounded, not hopeful.** `basis_source_ids` must point to a precedent or policy (e.g. KB-08 acknowledgement + private follow-up; KB-03 refer smoke/sparks to Care+Quality and collect the physical sample; KB-12 hold cost; KB-09 containment + careful wording). If no precedent exists (ACME has **no crisis playbook**, KB-02), say so and label it `general_knowledge`.
-4. **What it does.** `what_it_does` explains the mechanism in one or two sentences (requirement R10).
-5. **Owners from KB-02 only**: Elena Rossi (COO, cross-team), Daniel Moretti (CEO, withdrawals and large remedies), Maya Chen (Quality), Luca Ferri (Supply Chain), Tom Weber (Customer Care), Aisha Khan (Security), Sophie Laurent (Legal/DPO), Anna Keller (Communications), Marco Bianchi (Finance). Set `approver` when policy requires it (CEO for withdrawal or large remedy; Sophie for injury, authority, or personal data; Maya for technical wording; Elena for messages affecting availability or the media).
-6. **Timing + priority**: P1 = now/24h (containment, safety, evidence capture), P2 = this week, P3 = later/improvement (e.g. finally create the incident playbook and one shared incident record, KB-02/KB-05/KB-10).
-7. **Status discipline**: proposed → approved → in_progress → completed → verified_effective / verified_ineffective (or dropped). Move status **only** on user-reported facts. `verified_*` needs result evidence (a source). If a completed action shows no effect, propose a follow-up instead of repeating it.
-8. **Feasibility and policy**: no remote/firmware fix for PCX-100 (KB-03); no asking customers for passwords or recordings (KB-04); public text must not blame customers, contain personal data, or claim "all units tested" / "authorities contacted" / "independent tests" unless confirmed (KB-10); the system only drafts statements and notifications and never "sends" them.
-9. **Draft wording**: for communication actions, include a short draft holding statement in `what_it_does` or an attached field, following KB-10 dos and don'ts (marked "draft, needs Anna + Maya/Sophie review").
+## 11. Known limitations
+- Matching plain-words progress to an action is the AI's job; code catches near-duplicate titles but not a duplicate with a completely different wording.
+- Priorities follow the table but are the AI's judgement (Design decision 6).
+- Revisions are kept in the history but A0's `diff.py` lists only status changes in "Action changes" (proposal to the director).
+- Probable results of options are free text inside `cons` (no contract field).
+- Content quality (the *right* actions) is only visible in live runs; the optional live tests (`tests/test_a3_live.py`, `ACME_LIVE_TESTS=1`) check the basics.
 
-## 4b. Checks (agreed with Serdar, session 3)
-| Check | Kind |
-|---|---|
-| Owner, approver or stakeholder `acme_contact` not on the KB-02 contact sheet | hard |
-| `basis_source_ids` not a registered source or KB-01…KB-13; `result_evidence_source_ids` not registered evidence about this incident (KB files can't prove a result) | hard |
-| Change to an unknown action ID, or the same action changed twice | hard |
-| Invalid action (e.g. `verified_*` without result evidence) | hard |
-| New action that duplicates an existing title (e.g. on a revise run) | hard |
-| Banned phrases (KB-03, KB-04, KB-09, KB-10, scenario S2: remote fix, all units tested, authorities contacted, independent tests, asking for passwords/recordings, recovery proves nothing was viewed, data is safe / no breach) and personal data in A3's texts (shared `src/report/checks.py`); a negation within 5 words is fine | hard |
-| Status changed in a turn where the user reported nothing (no text, no attachment) | hard |
-| Empty title or `what_it_does` | hard |
-| No `basis_source_ids` and not labelled "no precedent" / "general knowledge"; empty `expected_effect` | soft |
-| `focus_related` missing on a live action when the case has a focus | hard |
-| High/Critical domain with no action and no "no action, because" | soft |
-| Major decision (hold, recall, statement, notification… in the title) without ≥2 options and exactly one chosen | soft |
-| Recall / withdrawal / large remedy without Daniel Moretti (CEO) as approver | soft |
-| Injury / authority / personal-data action without Sophie Laurent (Legal/DPO) | soft |
-
-Hard problems trigger the single retry in `llm.call_structured`; if they remain, the valid parts are kept and the rest is reported. All warnings are returned in `A3Output.warnings` (D-015, approved 2026-11-23); A0 turns each into a non-blocking `QAIssue(target="A3")`, so they appear in the report's Appendix C (they are also logged).
-
-## 5. Runtime system prompt
-The live prompt is `src/prompts/a3_actions.md` (the draft below + the planning rules above, the plan format, the focus and revise rules). `llm.py` adds `COMMON_RULES` and the KB block. Model: Sonnet 5.5 (D-012), effort `high`.
-
-Original draft:
-```
-You are the Action Planner in ACME's crisis-management system. Using the evidence ledger, the three domain impact
-assessments, the overall risk and the ACME knowledge base, maintain a single coordinated action plan.
-
-For each action give: what it does, owner and approver (only people listed in the ACME contacts), timing, priority,
-the precedent or policy it is based on (source IDs), the expected effect, and its status. For major decisions present
-at least two options with pros, cons and probable results, and say which you recommend and why. Base recommendations
-on what ACME's own records show has worked or is required; if there is no precedent, say so and label general
-knowledge. Never propose actions outside company policy or the law, never promise a remote fix for PCX-100, never ask
-for credentials or recordings, and never state that something has been done unless the user reported it. Change an
-action's status only on user-reported facts; mark an action verified effective or ineffective only with evidence of
-the result. You draft and recommend; you never execute recalls, notifications or public posts.
-```
-
-## 6. Acceptance tests
-- [ ] S1 turn 1: P1 actions include sample collection via Care→Quality (KB-03), holding statement draft (KB-08/10), warehouse-hold **options** for PCX-2609-A/B with KB-12 cost, Legal/DPO looped in (F1). *Needs a live run.* Code guarantees: owners only from KB-02 (hard check); major decisions without options flagged (soft).
-- [x] No action says "remote update", "all units tested", or "authorities contacted" (unless the evidence says so): hard check, retried (tested).
-- [x] User says "Elena approved the hold" → proposed→approved with reason, no jump to completed: the code records exactly the reported status with a version entry (tested through the pipeline over two turns). *Whether the LLM picks "approved" needs a live run.*
-- [x] `verified_effective` only with a result source about this incident (contract + hard check, tested).
-- [x] CLOSE → open actions listed: done by the pipeline (`closure.open_actions`), not by A3.
-- [x] Records: IDs continue, history kept for A0's merge rule, duplicates and unknown IDs rejected (tested).
-- [ ] Live run on Sonnet 5.5 with S1 turns 1–4 (planned with the A5 live test).
+## 12. Acceptance tests
+- [x] IDs stable across versions, never reused; duplicates (exact and near) rejected; S1 path v2 → v3 → v4 with history (tests).
+- [x] Every allowed and forbidden status transition (parametrised test); illegal move reverted after the retry.
+- [x] Status change needs this turn's evidence; `verified_*` only after `completed`; nothing changes without a user report.
+- [x] Unknown sources rejected, then removed with a warning; KB files can't be result evidence.
+- [x] No containment when every claim is disproved/misleading (S3); containment allowed with an unconfirmed claim.
+- [x] Coverage (Medium → action, High → P1), informal-only P1, DRAFT label, Elena for public statements, P1 timing, plan size, no-change reason.
+- [x] Banned phrases, personal data, handles in drafts (D-016).
+- [x] A3 failure keeps the previous plan; the pipeline version is still produced (pipeline test).
+- [x] Schema guard (required-only, no nullable); the stub pipeline runs; offline S1 v1 → v4 through the pipeline.
+- [ ] Live: S1 turns 1–4 on Sonnet 5.5 (7 Dec run; `ACME_LIVE_TESTS=1 pytest tests/test_a3_live.py -s`).

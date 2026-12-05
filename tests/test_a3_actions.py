@@ -20,7 +20,7 @@ import pytest
 
 from src import pipeline
 from src.agents import a3_actions as a3
-from src.contracts import A3Output, CaseState, TurnInput
+from src.contracts import A3Output, CaseState, Source, TurnInput
 from src.llm import LLMError
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -79,7 +79,8 @@ def full(p):
     return {"new_actions": [_full_new(a) for a in p.get("new_actions", [])],
             "changes": [_full_change(c) for c in p.get("changes", [])],
             "stakeholders": [_full_stakeholder(s) for s in p.get("stakeholders", [])],
-            "no_action_reasons": list(p.get("no_action_reasons", []))}
+            "no_action_reasons": list(p.get("no_action_reasons", [])),
+            "no_change_reason": p.get("no_change_reason", "")}
 
 
 def plan(new=(), changes=(), stakeholders=None, no_action=()):
@@ -90,7 +91,7 @@ def plan(new=(), changes=(), stakeholders=None, no_action=()):
 
 
 GOOD = plan(new=[HOLD], changes=[
-    {"action_id": "ACT-001", "new_status": "completed", "focus_related": True,
+    {"action_id": "ACT-001", "new_status": "completed", "focus_related": True, "result_evidence_source_ids": ["U-02"],
      "reason": "User: Quality retrieved 2 units from PCX-2609-B and tested them"}, *FOCUS_ONLY])
 
 
@@ -137,9 +138,14 @@ def tmp_cases(tmp_path, monkeypatch):
 
 @pytest.fixture
 def state():
-    """S1 at the start of turn 2: the pipeline has already bumped the version."""
+    """S1 at the start of turn 2: the pipeline has bumped the version and A1 has registered the
+    user's lab-result message as U-02 (A3 runs after A1)."""
     s = CaseState.model_validate_json(FIXTURE.read_text(encoding="utf-8"))
     s.version = 2
+    s.sources.append(Source(source_id="U-02", title="User message: Quality lab result on 2 PCX-2609-B units",
+                            origin="user_text", date="2026-11-22", category="incident_evidence",
+                            time_relevance="current", reliability_note="Internal lab result reported by the user",
+                            added_in_version=2))
     return s
 
 
@@ -162,7 +168,8 @@ def soft(p, state):
 # ---------------------------------------------------------------- code builds the records
 
 def test_plan_schema_is_accepted_by_the_api():
-    assert set(anthropic.transform_schema(a3.A3Plan)["properties"]) == {"new_actions", "changes", "stakeholders", "no_action_reasons"}
+    assert set(anthropic.transform_schema(a3.A3Plan)["properties"]) == {
+        "new_actions", "changes", "stakeholders", "no_action_reasons", "no_change_reason"}
 
 
 def _schema_nodes(node, path="root"):
@@ -250,13 +257,24 @@ def test_status_change_appends_history_and_keeps_earlier_entries(state):
     assert "Quality retrieved 2 units" in act1.status_history[-1].reason
 
 
-def test_field_revision_without_status_change_adds_no_history(state):
+def test_field_revision_without_status_change_keeps_its_reason(state):
     p = plan(changes=[{"action_id": "ACT-003", "reason": "F2 now triggered", "priority": "P1",
                        "what_it_does": "Legal assesses the authority notification obligation now that a defect is confirmed (F2).",
                        "focus_related": True}])
     _, actions, _ = build(p, state)
+    old = state.action("ACT-003")
     assert actions[0].what_it_does.startswith("Legal assesses")
-    assert actions[0].status_history == state.action("ACT-003").status_history
+    # session 6: the revision is kept in the history with its reason; the status itself is unchanged
+    assert actions[0].status == old.status
+    assert actions[0].status_history[:-1] == old.status_history
+    last = actions[0].status_history[-1]
+    assert (last.version, last.from_, last.to) == (2, old.status, old.status)
+    assert last.reason == "Revised (what_it_does): F2 now triggered"  # priority was already P1
+
+
+def test_focus_only_change_is_not_a_revision(state):
+    _, actions, _ = build(plan(changes=FOCUS_ONLY), state)
+    assert all(a.status_history == state.action(a.action_id).status_history for a in actions)
 
 
 def test_user_reported_done_action_starts_at_reported_status(state):
@@ -323,7 +341,7 @@ def test_source_ids_must_exist(state):
     p["changes"][0]["result_evidence_source_ids"] = ["KB-03"]  # a KB file is not result evidence for this case
     assert any("result_evidence_source_ids must be registered evidence about this incident" in x and "KB-03" in x
                for x in hard(p, state))
-    p["changes"][0]["result_evidence_source_ids"] = ["U-01"]  # the user's evidence is fine
+    p["changes"][0]["result_evidence_source_ids"] = ["U-02"]  # this turn's user evidence is fine
     assert hard(p, state) == []
 
 
@@ -408,7 +426,121 @@ def test_negation_only_counts_close_to_the_phrase(state):
     assert any("authorities contacted" in x for x in hard(p, state))
 
 
+# ---------------------------------------------------------------- session 5: multi-turn S1 (Matteo)
+
+def _with_hold(state):
+    """state after GOOD was merged: the hold exists as ACT-004 (proposed in v2)."""
+    _, actions, _ = build(GOOD, state)
+    merged = state.model_copy(deep=True)
+    by_id = {a.action_id: a for a in actions}
+    merged.actions = [by_id.pop(a.action_id, a) for a in merged.actions] + list(by_id.values())
+    return merged
+
+
+def _next_turn(state, version, text, source_id):
+    """Pipeline-like next turn: version bumped, A1 registered the user's message as a new source."""
+    s = state.model_copy(deep=True)
+    s.version = version
+    s.turn_input = TurnInput(intent="ACTION_UPDATE", user_text=text)
+    s.sources.append(Source(source_id=source_id, title=f"User message, turn {version}", origin="user_text",
+                            category="incident_evidence", time_relevance="current", added_in_version=version))
+    return s
+
+
+@pytest.mark.parametrize("title, duplicate", [
+    ("Hold batch PCX-2609-B", True),                                   # plain-words version of ACT-004
+    ("Warehouse hold PCX-2609-B Frankfurt", True),
+    ("Hold batch PCX-2609-A", False),                                  # the other batch is a different action
+    ("Test batch PCX-2609-A samples", False),
+    ("Publish a more substantive public statement", False),            # S1 turn 2 allows this as new
+])
+def test_near_duplicate_of_existing_action(state, title, duplicate):
+    s = _with_hold(state)
+    s.version = 3
+    p = plan(new=[dict(HOLD, title=title, options_considered=[])])
+    problems = hard(p, s, TurnInput(intent="NEW_INFO", user_text="x"))
+    assert any("looks like ACT-004" in x for x in problems) is duplicate, problems
+
+
+def test_dropped_action_is_not_a_duplicate_target(state):
+    s = _with_hold(state)
+    s.action("ACT-004").status = "dropped"
+    s.action("ACT-004").status_history.append(s.action("ACT-004").status_history[-1].model_copy(update={"version": 2, "from_": "proposed", "to": "dropped"}))
+    s.version = 3
+    assert not any("looks like" in x for x in hard(plan(new=[dict(HOLD, title="Hold batch PCX-2609-B")]), s))
+
+
+def test_status_change_must_cite_this_turns_source(state):
+    p = copy.deepcopy(GOOD)
+    p["changes"][0]["result_evidence_source_ids"] = ["U-01"]  # evidence from v1, not this turn's U-02
+    assert any("cite this turn's evidence" in x and "U-02" in x for x in hard(p, state))
+
+
+def test_without_a_new_source_any_registered_evidence_is_needed(state):
+    state.sources = [s for s in state.sources if s.source_id != "U-02"]  # e.g. stub A1 registers nothing new
+    p = copy.deepcopy(GOOD)
+    p["changes"][0]["result_evidence_source_ids"] = []
+    assert any("cite the evidence" in x for x in hard(p, state))
+    p["changes"][0]["result_evidence_source_ids"] = ["U-01"]
+    assert not any("cite" in x for x in hard(p, state))
+
+
+def test_verified_only_after_completed_in_an_earlier_version(state):
+    s3 = _next_turn(_with_hold(state), 3, "The warehouse hold on batch PCX-2609-B is done.", "U-03")
+    jump = plan(changes=[{"action_id": "ACT-004", "new_status": "verified_effective", "result_evidence_source_ids": ["U-03"],
+                          "reason": "User: hold done", "focus_related": True}])
+    assert any("ACT-004: 'verified_effective' only after the action was 'completed'" in x for x in hard(jump, s3))
+
+
+def test_s1_status_path_turn_3_completed_then_turn_4_verified(state):
+    """Matteo's path: turn 3 hold + statement -> completed (not verified); turn 4 hold -> verified_effective."""
+    s3 = _next_turn(_with_hold(state), 3, "The warehouse hold is done and the holding statement is live.", "U-03")
+    turn3 = plan(changes=[
+        {"action_id": "ACT-004", "new_status": "completed", "result_evidence_source_ids": ["U-03"], "reason": "User: hold done"},
+        {"action_id": "ACT-002", "new_status": "completed", "result_evidence_source_ids": ["U-03"], "reason": "User: statement live"}])
+    _, actions3, problems3 = build(turn3, s3)
+    assert problems3 == [] and hard(turn3, s3, s3.turn_input) == []
+    assert {a.action_id: a.status for a in actions3} == {"ACT-004": "completed", "ACT-002": "completed"}
+
+    s4 = s3.model_copy(deep=True)
+    done = {a.action_id: a for a in actions3}
+    s4.actions = [done.get(a.action_id, a) for a in s4.actions]
+    s4 = _next_turn(s4, 4, "The batch B hold is holding, no new smoke reports in 5 days. Please close the case.", "U-04")
+    turn4 = plan(changes=[{"action_id": "ACT-004", "new_status": "verified_effective", "result_evidence_source_ids": ["U-04"],
+                           "reason": "User: no new smoke or fire reports in the past 5 days"}])
+    _, actions4, _ = build(turn4, s4)
+    assert hard(turn4, s4, s4.turn_input) == []
+    hold = actions4[0]
+    assert hold.status == "verified_effective" and hold.result_evidence_source_ids == ["U-03", "U-04"]
+    assert [(h.version, h.to) for h in hold.status_history] == [(2, "proposed"), (3, "completed"), (4, "verified_effective")]
+
+
+def test_handle_in_public_draft_is_hard_but_internal_is_fine(state):
+    p = copy.deepcopy(GOOD)
+    p["new_actions"][0]["what_it_does"] = "Contact @lena_m privately to get the unit."  # internal: allowed (D-016)
+    assert hard(p, state) == []
+    p["new_actions"][0]["what_it_does"] = "DRAFT – requires approval by Anna Keller: Hi @lena_m, we are looking into it."
+    assert any("social handle in a public draft (D-016): @lena_m" in x for x in hard(p, state))
+
+
+def test_this_turns_sources_are_shown_to_the_model(state):
+    client = FakeClient(GOOD)
+    a3.plan_actions(state, TURN2, client=client)
+    user = json.loads(client.calls[0]["messages"][0]["content"].split("\n\n", 1)[1])
+    assert user["sources_registered_this_turn"] == ["U-02"]
+
+
 # ---------------------------------------------------------------- soft checks
+
+def test_more_than_seven_new_actions_is_warned(state):
+    many = [dict(HOLD, title=f"Distinct action number {i} for batch PCX-2609-B review", options_considered=[]) for i in range(8)]
+    assert any("8 new actions in one turn; aim for the 5-7" in x for x in soft(plan(new=many), state))
+
+
+def test_reported_progress_without_status_change_is_warned(state):
+    state.turn_input = TurnInput(intent="ACTION_UPDATE", user_text="The warehouse hold is done.")
+    assert any("reports progress, but no action status changed" in x for x in soft(plan(changes=FOCUS_ONLY), state))
+    assert not any("reports progress" in x for x in soft(GOOD, state))  # GOOD completes ACT-001
 
 def test_good_plan_has_no_soft_warnings(state):
     assert soft(GOOD, state) == []
@@ -528,7 +660,9 @@ def test_pipeline_two_turns_with_real_a3(tmp_cases):
     s1 = CaseState.model_validate_json((tmp_cases / r1.case_id / "state_v1.json").read_text(encoding="utf-8"))
     hold = next(x for x in s1.actions if x.title.startswith("Warehouse hold"))
 
+    evidence = next(s.source_id for s in s1.sources if s.source_id.startswith("U-"))  # stub A1 adds none in turn 2
     second = {"new_actions": [], "changes": [{"action_id": hold.action_id, "new_status": "approved",
+                                              "result_evidence_source_ids": [evidence],
                                               "reason": "User: Elena approved the hold"}],
               "stakeholders": [], "no_action_reasons": []}
     client.outputs.append(second)
@@ -540,3 +674,120 @@ def test_pipeline_two_turns_with_real_a3(tmp_cases):
     assert [(h.version, h.to) for h in hold2.status_history] == [(1, "proposed"), (2, "approved")]
     assert len(s2.actions) == len(s1.actions)  # nothing deleted, nothing duplicated
     assert [x.name for x in s2.stakeholders] == ["Retailers"]  # empty stakeholder list keeps the old map
+
+
+# ---------------------------------------------------------------- session 6: production-quality brief
+
+@pytest.mark.parametrize("old, new, ok", [
+    ("proposed", "approved", True), ("proposed", "in_progress", True), ("proposed", "completed", True),
+    ("proposed", "dropped", True), ("approved", "in_progress", True), ("approved", "completed", True),
+    ("in_progress", "completed", True), ("completed", "verified_effective", True),
+    ("completed", "verified_ineffective", True),
+    ("completed", "proposed", False), ("completed", "dropped", False), ("approved", "proposed", False),
+    ("in_progress", "approved", False), ("proposed", "verified_effective", False),
+    ("verified_effective", "completed", False), ("verified_ineffective", "verified_effective", False),
+    ("dropped", "approved", False),
+])
+def test_status_state_machine(old, new, ok):
+    assert a3.transition_allowed(old, new) is ok
+
+
+def test_backward_status_move_is_hard_and_reverted_after_retry(state):
+    s = _with_hold(state)
+    s.version = 3
+    s.action("ACT-001").status = "completed"
+    s.action("ACT-001").status_history.append(s.action("ACT-001").status_history[-1].model_copy(
+        update={"version": 2, "from_": "proposed", "to": "completed"}))
+    s.sources.append(Source(source_id="U-03", title="turn 3", origin="user_text", category="incident_evidence",
+                            time_relevance="current", added_in_version=3))
+    back = plan(changes=[{"action_id": "ACT-001", "new_status": "proposed", "result_evidence_source_ids": ["U-03"],
+                          "reason": "re-opened", "focus_related": True}])
+    turn = TurnInput(intent="NEW_INFO", user_text="Let's re-open the sample test")
+    assert any("'completed' -> 'proposed' is not allowed" in x for x in hard(back, s, turn))
+    out, warnings = a3.plan_actions(s, turn, client=FakeClient(back, back))
+    assert "ACT-001" not in {a.action_id for a in out.actions}          # previous version kept
+    assert any("not applied (not allowed)" in w for w in warnings)
+
+
+def test_no_containment_when_no_current_claim_stands(state):
+    """S3: an old TravelPlug post re-shared as new: no hold or recall (R18)."""
+    for c in state.claims:
+        c.status = "misleading"
+        c.change_history.append(c.change_history[-1].model_copy(update={"version": 2, "from_": "unconfirmed", "to": "misleading"}))
+    problems = hard(plan(new=[HOLD]), state)
+    assert any("containment" in x and "without current evidence" in x for x in problems)
+    clarify = dict(HOLD, title="Publish a factual clarification about the re-shared 2025 post", options_considered=[])
+    assert not any("containment" in x for x in hard(plan(new=[clarify]), state))
+
+
+def test_containment_allowed_with_an_unconfirmed_claim(state):
+    assert not any("containment" in x for x in hard(GOOD, state))  # C-001 is unconfirmed
+
+
+def test_coverage_high_needs_a_p1_action_and_medium_needs_one(state):
+    for a in state.actions:
+        a.domains = [d for d in a.domains if d != "legal_regulatory"]
+        if "reputational" in a.domains:
+            a.priority = "P2"
+    warnings = soft(plan(changes=FOCUS_ONLY + [{"action_id": "ACT-001", "reason": "focus", "focus_related": True}]), state)
+    assert any("legal_regulatory impact is High/Critical but no action covers it" in x for x in warnings)
+    assert any("reputational impact is High/Critical but no P1 action covers it" in x for x in warnings)
+    assert any("economic impact is Medium but no action covers it" in x for x in warnings) == \
+        (not any("economic" in a.domains for a in state.actions))
+
+
+def test_p1_on_an_informal_note_alone_is_warned(state):
+    p = copy.deepcopy(GOOD)
+    p["new_actions"][0]["basis_source_ids"] = ["KB-10"]
+    assert any("based only on an informal note" in x for x in soft(p, state))
+    p["new_actions"][0]["basis_source_ids"] = ["KB-10", "KB-12"]
+    assert not any("informal note" in x for x in soft(p, state))
+
+
+def test_backlog_fix5_warnings(state):
+    statement = dict(HOLD, title="Publish a holding statement on the social post", options_considered=HOLD["options_considered"],
+                     what_it_does="Acknowledge the post publicly.", approver="Maya Chen (Quality)", timing="this week")
+    warnings = soft(plan(new=[statement]), state)
+    assert any("without a 'DRAFT" in x for x in warnings)
+    assert any("should have Elena Rossi (COO) as approver" in x for x in warnings)
+    assert any("P1 means now / within 24h, but timing is 'this week'" in x for x in warnings)
+
+
+def test_empty_stakeholder_map_in_v1_is_warned(state):
+    state.version, state.stakeholders = 1, []
+    assert any("no stakeholder map in the first version" in x for x in soft(plan(new=[HOLD], stakeholders=[]), state))
+
+
+def test_no_change_needs_a_reason(state):
+    state.focus = None
+    out, warnings = a3.plan_actions(state, TURN2, client=FakeClient(
+        plan(no_action=[], stakeholders=[]) | {"no_change_reason": "The lab result does not affect the open actions."}))
+    assert out.actions == [] and "no change: The lab result does not affect the open actions." in warnings
+    _, warnings = a3.plan_actions(state, TURN2, client=FakeClient(plan(stakeholders=[])))
+    assert any("no reason was given (no_change_reason)" in w for w in warnings)
+
+
+def test_unknown_sources_are_removed_after_the_retry(state):
+    p = copy.deepcopy(GOOD)
+    p["new_actions"][0]["basis_source_ids"] = ["KB-12", "KB-99"]
+    out, warnings = a3.plan_actions(state, TURN2, client=FakeClient(p, p))
+    hold = next(a for a in out.actions if a.title.startswith("Warehouse hold"))
+    assert hold.basis_source_ids == ["KB-12"]
+    assert any("removed unknown source IDs KB-99" in w for w in warnings)
+
+
+def test_run_never_crashes_the_version(state):
+    """Session 6: on 24 Nov a timed-out A3 call failed the whole version. Now the previous plan stays."""
+    out = a3.run(state, TURN2, client=FakeClient("not json", "still not json"))
+    assert out.actions == [] and out.stakeholders == []
+    assert out.warnings and "previous action plan is kept unchanged" in out.warnings[0]
+
+
+def test_pipeline_turn_survives_an_a3_failure(tmp_cases):
+    import anthropic, httpx2
+    a = pipeline.load_agents(use_stubs=True)
+    err = anthropic.APIConnectionError(request=httpx2.Request("POST", "https://api.anthropic.com"))
+    a.a3 = lambda s, t: a3.run(s, t, client=FakeClient(err))
+    r = pipeline.run_turn("Customers in Germany report PCX-100 chargers getting hot", agents=a)
+    assert r.error is None and r.version == 1                       # the version is still produced
+    assert any(i.target == "A3" and "previous action plan is kept" in i.problem for i in r.state.qa.issues)

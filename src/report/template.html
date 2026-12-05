@@ -2,95 +2,157 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>ACME Crisis Management Report · {{ s.case_id }} · v{{ version }}</title>
-<style>{{ css | safe }}</style>
+<base href="{{ base_href }}">
+<title>Crisis Management Report {{ vm.case_id }} v{{ vm.version }}</title>
+{% for f in fonts %}<link rel="preload" href="fonts/{{ f }}" as="font" type="font/woff2" crossorigin>
+{% endfor %}
+<link rel="stylesheet" href="report.css">
+<style>@page { @bottom-left { content: {{ footer_text(vm.case_id, vm.version) | css_string }}; } }</style>
 </head>
 <body>
-{% set NR = "None reported" %}
+{% set E = vm.empty %}
 
-{# A list of source IDs, each shown with its title from the source register. #}
-{% macro refs(ids) %}
-{% for i in ids or [] %}<div class="refline">{{ i | linkify }}{% if sources_by_id[i] %} <span class="ref-title">{{ sources_by_id[i].title }}</span>{% endif %}</div>{% else %}<span class="muted">None reported</span>{% endfor %}
-{% endmacro %}
+{# ---------------------------------------------------------------- macros #}
+{% macro refs(ids) %}{% for i in ids %}<div class="refline">{{ i | linkify }}{% if i in vm._sources_by_id %} <span class="ref-title">{{ vm._sources_by_id[i].title }}</span>{% endif %}</div>{% else %}<span class="muted">{{ vm.empty }}</span>{% endfor %}{% endmacro %}
+{% macro status(st, label) %}<span class="status st-{{ st }}"><span class="dot"></span>{{ label }}</span>{% endmacro %}
+{% macro meter(n, of=3) %}<span class="meter" aria-label="{{ n }} of {{ of }}">{% for i in range(of) %}<span class="bar{{ ' on' if i < n }}"></span>{% endfor %}</span>{% endmacro %}
+{% macro empty_line(text=None) %}<p class="empty">{{ text or vm.empty }}</p>{% endmacro %}
 
-{# ============================== 0. HEADER ============================== #}
-<header class="band">
-  <div class="band-left">
-    <div class="brand">ACME · Crisis Management Report</div>
-    <h1>{{ s.case_id }} · Version {{ version }}</h1>
-    <div class="meta">
-      {{ generated_at }} · Status: <strong>{{ s.status }}</strong> · Focus: {{ s.focus or "none set" }}
-    </div>
+{# ================================================================ PAGE 1: BRIEFING #}
+<header class="masthead">
+  <div class="mast-top">
+    <span class="brand">ACME · Crisis Management Report</span>
+    <span class="classification">{{ vm.classification }}</span>
   </div>
-  <div class="band-right">
-    <div class="risk-badge risk-{{ risk_css(s.risk.level) }}">
-      <span class="risk-label">Risk level</span>
-      {# session 4 (Matteo): "previous → current" only when there is a previous level (v2+) #}
-      <span class="risk-value">{% if s.risk.previous_level %}<span class="risk-prev">{{ s.risk.previous_level }}</span> → {% endif %}{{ (s.risk.level or NR) | upper }}</span>
-    </div>
-    <div class="conf-badge">Evidence confidence: <strong>{{ (s.risk.evidence_confidence or NR) | capitalize }}</strong></div>
+  <h1>{{ vm.case_id }}</h1>
+  <div class="meta">
+    <strong>Version {{ vm.version }}</strong>{% if vm.replaces %} · replaces v{{ vm.replaces }}{% endif %}
+    · {{ vm.generated_at }} · Status: <strong>{{ vm.status }}</strong>
+    · Focus: {{ vm.focus or "none set" }}
   </div>
 </header>
 
+<section class="riskband risk-{{ vm.risk.css }}" aria-label="Risk">
+  <div class="rb-level">
+    <div class="label">Risk level</div>
+    <div class="level-word">{{ (vm.risk.level or "Not assessed") | upper }}</div>
+    <div class="trend trend-{{ vm.risk.trend.kind }}">{{ vm.risk.trend.text }}</div>
+  </div>
+  <div class="rb-scale">
+    <div class="label">Scale</div>
+    <div class="scale">
+      {% for step in vm.risk.scale %}
+      <div class="step risk-{{ step.css }}{{ ' current' if step.current }}">
+        {% if step.previous and not step.current %}<span class="prev-mark">↓ v{{ vm.replaces }}</span>{% endif %}
+        <span class="step-name">{{ step.level }}</span>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="rail" aria-label="Risk by version">
+      <span class="label">By version</span>
+      {% for r in vm.risk.rail %}<span class="rail-item risk-{{ r.css }}{{ ' current' if r.current }}">v{{ r.version }} {{ r.level or "—" }}</span>{% endfor %}
+    </div>
+  </div>
+  <div class="rb-confidence">
+    <div class="label">Evidence confidence</div>
+    {{ meter(vm.risk.confidence_level) }}
+    <div class="conf-word">{{ (vm.risk.confidence or E) | capitalize }}</div>
+    <div class="note">How sure we are about the facts, rated separately from the risk.</div>
+  </div>
+</section>
+
+{% if vm.is_closed %}
+<section class="closure-box" aria-label="Case closed">
+  <div class="box-title">Case closed</div>
+  <p><strong>Remaining risk:</strong> {{ (vm.closure.remaining_risk or E) | linkify }}
+     · <strong>Open actions:</strong> {{ vm.closure.open_actions | length }}
+     · <strong>Reopen if:</strong> {{ vm.closure.reopen_conditions | join("; ") or E }}</p>
+</section>
+{% endif %}
+
 <div class="exec-box">
   <div class="box-title">Executive summary</div>
-  <p>{{ (narrative.executive_summary or NR) | linkify }}</p>
+  <p>{{ (vm.narrative.executive_summary or E) | linkify }}</p>
 </div>
 
-<div class="glance">
-  <div class="glance-box">
+<div class="summary-grid">
+  <div class="panel">
+    <div class="box-title">Evidence</div>
+    <table class="mini">
+      <tr><td><span class="tag tag-confirmed">Confirmed</span></td><td class="num">{{ vm.evidence_counts.confirmed }}</td></tr>
+      <tr><td><span class="tag tag-unconfirmed">Unconfirmed</span></td><td class="num">{{ vm.evidence_counts.unconfirmed }}</td></tr>
+      <tr><td><span class="tag tag-disproved">Disproved / misleading</span></td><td class="num">{{ vm.evidence_counts.disproved_or_misleading }}</td></tr>
+    </table>
+    <div class="box-title spaced">Actions</div>
+    <table class="mini pipeline">
+      {% for st in vm.action_pipeline %}<tr><td>{{ st.stage }}</td><td class="num">{{ st.count }}</td></tr>{% endfor %}
+    </table>
+    <div class="note">Counts are cumulative: an action that is completed also counts as approved.{% if vm.dropped %} {{ vm.dropped }} dropped.{% endif %}</div>
+  </div>
+  <div class="panel wide">
     <div class="box-title">Priority actions (P1) · recommended</div>
-    {% if p1_actions %}
+    {% if vm.glance.p1 %}
     <ul class="plain">
-    {% for a in p1_actions %}
+    {% for a in vm.glance.p1 %}
       <li><strong>{{ a.title }}</strong> {{ a.action_id | linkify }}<br>
-        <span class="muted">{{ a.owner or NR }} · {{ a.timing or NR }}</span>
-        <span class="chip chip-{{ a.status }}">{{ status_label(a.status) }}</span></li>
+        <span class="muted">{{ a.owner }} · {{ a.timing }}</span> {{ status(a.status, a.status_label) }}</li>
     {% endfor %}
     </ul>
-    {% else %}<p class="muted">{{ NR }}</p>{% endif %}
+    {% if vm.glance.p1_more %}<p class="more"><a href="#sec-6">+ {{ vm.glance.p1_more }} more P1 actions → section 6</a></p>{% endif %}
+    {% else %}{{ empty_line() }}{% endif %}
   </div>
-  <div class="glance-box">
-    <div class="box-title">Evidence status</div>
-    <table class="mini">
-      <tr><td><span class="tag tag-confirmed">Confirmed</span></td><td>{{ claim_groups.confirmed | length }}</td></tr>
-      <tr><td><span class="tag tag-unconfirmed">Unconfirmed</span></td><td>{{ claim_groups.unconfirmed | length }}</td></tr>
-      <tr><td><span class="tag tag-disproved">Disproved / misleading</span></td><td>{{ claim_groups.disproved_or_misleading | length }}</td></tr>
-    </table>
-    <div class="box-title spaced">Open questions</div>
-    {% if open_questions %}
-    <ul class="plain">{% for q in open_questions %}<li>{{ q.question | linkify }} <span class="muted">· {{ q.owner or NR }}</span></li>{% endfor %}</ul>
-    {% else %}<p class="muted">{{ NR }}</p>{% endif %}
+</div>
+
+<div class="summary-grid">
+  <div class="panel wide">
+    <div class="box-title">{% if vm.replaces %}What changed since v{{ vm.replaces }}{% else %}What changed{% endif %}</div>
+    {% if not vm.replaces %}
+    <p><strong>First assessment.</strong> There is no previous version.</p>
+    {% elif vm.glance.changes %}
+    <ul class="plain changes">{% for c in vm.glance.changes %}<li class="ch-{{ c.kind }}">{{ c.text | linkify }}</li>{% endfor %}</ul>
+    {% if vm.glance.changes_more %}<p class="more"><a href="#sec-7">{{ vm.glance.changes_more }} more changes in section 7</a></p>{% endif %}
+    {% else %}{{ empty_line("No changes recorded for this version.") }}{% endif %}
+  </div>
+  <div class="panel">
+    <div class="box-title">Open questions</div>
+    {% if vm.glance.questions %}
+    <ul class="plain">{% for q in vm.glance.questions %}<li>{{ q.question | linkify }} <span class="muted">· {{ q.owner or E }}</span></li>{% endfor %}</ul>
+    {% if vm.glance.questions_more %}<p class="more"><a href="#sec-8">+ {{ vm.glance.questions_more }} more open questions → section 8</a></p>{% endif %}
+    {% else %}{{ empty_line() }}{% endif %}
   </div>
 </div>
 
 <div class="legend">
-  <strong>How to read this report.</strong>
-  Every statement points to its evidence with a reference code; click a code to jump to it.
-  <span class="ref">C-…</span> a claim about the case, with its status ·
-  <span class="ref">U-…</span> evidence supplied by the user ·
-  <span class="ref">KB-…</span> an ACME company file ·
-  <span class="ref">ACT-…</span> a recommended action ·
-  <strong>F1–F4</strong> safety floors of the risk method (Appendix B) ·
-  <strong>P1</strong> now, <strong>P2</strong> this week, <strong>P3</strong> later.
-  The risk level (how serious) and the evidence confidence (how sure we are) are rated separately.
+  <strong>How to read this report.</strong> Every statement points to its evidence; click a code to jump to it.
+  <span class="ref">C-…</span> claim · <span class="ref">U-…</span> evidence supplied by the user ·
+  <span class="ref">KB-…</span> ACME company file · <span class="ref">ACT-…</span> action.
+  The small tag on a source shows its kind: <span class="cat cat-incident_evidence">current</span>
+  <span class="cat cat-company_record">record</span> <span class="cat cat-historical_case">historical</span>
+  <span class="cat cat-informal_note">informal</span> <span class="cat cat-planning_assumption">assumption</span>
+  <span class="cat cat-reference">reference</span>.
+  <strong>P1</strong> now · <strong>P2</strong> this week · <strong>P3</strong> later. Risk (colour, how serious) and evidence
+  confidence (bars, how sure we are) are rated separately.
 </div>
 
-{# ============================== 1. SITUATION ============================== #}
+{# ================================================================ 1. SITUATION #}
 <section>
-  <h2>1. Situation</h2>
-  <p>{{ (narrative.situation or NR) | linkify }}</p>
+  <div class="sec-head">
+  <h2 id="sec-1">1. Situation</h2>
+  </div>
+  <p>{{ (vm.narrative.situation or E) | linkify }}</p>
 </section>
 
-{# ============================== 2. EVIDENCE ============================== #}
+{# ================================================================ 2. EVIDENCE #}
 <section>
-  <h2>2. Evidence</h2>
+  <div class="sec-head">
+  <h2 id="sec-2">2. Evidence</h2>
+  </div>
   {% for key, title, tag, explain in [
-      ("confirmed", "Confirmed", "confirmed", "Verified by an ACME record or test, or by two independent reliable sources."),
-      ("unconfirmed", "Unconfirmed", "unconfirmed", "Reported but not yet verified. A screenshot alone does not prove a post is true."),
-      ("disproved_or_misleading", "Disproved or misleading", "disproved", "Contradicted by stronger evidence, or real but presented out of context.")] %}
-  <h3><span class="tag tag-{{ tag }}">{{ title }}</span> <span class="h3-note">{{ explain }}</span></h3>
-  {% set rows = claim_groups[key] %}
+      ("confirmed", "Confirmed facts", "confirmed", "Verified by an ACME record or test, or by two independent reliable sources."),
+      ("unconfirmed", "Unconfirmed claims", "unconfirmed", "Reported but not yet verified. A screenshot alone does not prove a post is true."),
+      ("disproved_or_misleading", "Disproved or potentially misleading", "disproved", "Contradicted by stronger evidence, or real but presented out of context.")] %}
+  <div class="h3-row"><h3><span class="tag tag-{{ tag }}">{{ title }}</span></h3> <span class="h3-note">{{ explain }}</span></div>
+  {% set rows = vm.evidence[key] %}
   {% if rows %}
   <table>
     <thead><tr><th>Claim</th><th class="w-sm">Strength</th><th class="w-lg">Sources</th><th class="w-md">History</th></tr></thead>
@@ -100,223 +162,223 @@
         <td><span class="id">{{ c.claim_id }}</span> {{ c.text | linkify }}
           {% if key == "disproved_or_misleading" %}<div class="sub"><strong>{{ c.status | capitalize }}</strong>{% if c.contradicted_by %} · contradicted by {{ c.contradicted_by | join(", ") | linkify }}{% endif %}</div>{% endif %}
         </td>
-        <td>{{ (c.evidence_strength or NR) | capitalize }}</td>
+        <td>{{ meter(c.strength_level) }}<div class="sub">{{ c.evidence_strength | capitalize }}</div></td>
         <td>{{ refs(c.source_ids) }}</td>
-        <td>{{ change_label(c, version) }}</td>
+        <td>{{ c.change_label }}</td>
       </tr>
     {% endfor %}
     </tbody>
   </table>
-  {% else %}
-  <p class="empty">{{ NR }}</p>
-  {% endif %}
+  {% else %}{{ empty_line() }}{% endif %}
   {% endfor %}
-  <p class="note">Evidence strength rates our sources, not the risk. Full claim history: Appendix C.</p>
+  <p class="note">Evidence strength rates our sources (bars), not the risk. Full claim history: Appendix C.</p>
 </section>
 
-{# ============================== 3. RISK ============================== #}
+{# ================================================================ 3. RISK #}
 <section>
-  <h2>3. Risk and reasons</h2>
-  <p>Overall risk: <span class="risk-inline risk-{{ risk_css(s.risk.level) }}">{{ s.risk.level or NR }}</span>
-     {% if s.risk.previous_level %}(previous version: {{ s.risk.previous_level }}){% else %}(initial assessment){% endif %}.
-     Evidence confidence, rated separately: <strong>{{ (s.risk.evidence_confidence or NR) | capitalize }}</strong>.</p>
+  <div class="sec-head">
+  <h2 id="sec-3">3. Risk and reasons</h2>
+  </div>
+  <p>Overall risk: <span class="risk-chip risk-{{ vm.risk.css }}">{{ vm.risk.level or E }}</span>
+     · {{ vm.risk.trend.text }}
+     · evidence confidence, rated separately: {{ meter(vm.risk.confidence_level) }} <strong>{{ (vm.risk.confidence or E) | capitalize }}</strong></p>
   <table class="keep">
     <thead><tr><th class="w-md">Domain</th><th class="w-xs">Severity</th><th class="w-xs">Likelihood</th><th class="w-xs">Score</th><th>Why</th><th class="w-xs">Floors</th></tr></thead>
     <tbody>
-    {% for key, label in domains %}
-      {% set d = s.impacts[key] %}
+    {% for d in vm.domains %}
+      {% if d.block %}
       <tr>
-        <td>{{ label }}</td>
-        <td class="num">{{ d.severity or NR }}</td>
-        <td class="num">{{ d.likelihood or NR }}</td>
-        <td class="num"><strong>{{ d.score or NR }}</strong></td>
-        <td><span class="muted">Severity:</span> {{ (d.severity_reason or NR) | linkify }}<br><span class="muted">Likelihood:</span> {{ (d.likelihood_reason or NR) | linkify }}</td>
-        <td>{{ (d.floor_triggers or []) | join(", ") or "—" }}</td>
+        <td>{{ d.label }}</td><td class="num">{{ d.block.severity }}</td><td class="num">{{ d.block.likelihood }}</td>
+        <td class="num"><strong>{{ d.block.score }}</strong></td>
+        <td><span class="muted">Severity:</span> {{ d.block.severity_reason | linkify }}<br><span class="muted">Likelihood:</span> {{ d.block.likelihood_reason | linkify }}</td>
+        <td>{{ d.block.floor_triggers | join(", ") or "—" }}</td>
       </tr>
+      {% else %}
+      <tr><td>{{ d.label }}</td><td colspan="5" class="empty">Not assessed in this version</td></tr>
+      {% endif %}
     {% endfor %}
     </tbody>
   </table>
   <h3>How the overall level was set</h3>
-  <ul>{% for r in s.risk.reasons or [] %}<li>{{ r | linkify }}</li>{% else %}<li>{{ NR }}</li>{% endfor %}</ul>
-  <p class="note">Severity and likelihood are each scored 1–4; score = severity × likelihood. Method and floors: Appendix B.</p>
+  <ul>{% for r in vm.risk.reasons %}<li>{{ r | linkify }}</li>{% else %}<li class="empty">{{ E }}</li>{% endfor %}</ul>
+  <p class="note">Highest domain score {{ vm.risk.max_domain_score if vm.risk.max_domain_score is not none else E }}; floors applied: {{ vm.risk.floors | join(", ") or "none" }}. Severity and likelihood are each scored 1–4; score = severity × likelihood. Method: Appendix B.</p>
 </section>
 
-{# ============================== 4. IMPACTS ============================== #}
+{# ================================================================ 4. IMPACTS #}
 <section>
-  <h2>4. Impacts</h2>
+  <div class="sec-head">
+  <h2 id="sec-4">4. Impacts</h2>
+  </div>
   <table>
     <thead><tr><th class="w-md">Domain</th><th>Impact</th><th>If left unaddressed</th><th class="w-sm">Timeframe</th><th class="w-md">Affected</th><th class="w-md">Based on</th></tr></thead>
     <tbody>
-    {% for key, label in domains %}
-      {% set items = s.impacts[key].impacts or [] %}
+    {% for d in vm.domains %}
+      {% set items = d.block.impacts if d.block else [] %}
       {% for i in items %}
       <tr>
-        <td>{% if loop.first %}<strong>{{ label }}</strong>{% endif %}</td>
-        <td>{{ i.description | linkify }}</td>
-        <td>{{ (i.if_unaddressed or NR) | linkify }}</td>
-        <td>{{ timeframe_label(i.timeframe) }}</td>
-        <td>{{ (i.stakeholders or []) | join(", ") or NR }}</td>
+        <td>{% if loop.first %}<strong>{{ d.label }}</strong>{% endif %}</td>
+        <td>{{ i.description | linkify }}</td><td>{{ i.if_unaddressed | linkify }}</td>
+        <td>{{ timeframe_label(i.timeframe) }}</td><td>{{ i.stakeholders | join(", ") or E }}</td>
         <td>{{ refs(i.source_ids) }}<div class="sub">{{ basis_label(i.basis) }}</div></td>
       </tr>
       {% else %}
-      <tr><td><strong>{{ label }}</strong></td><td colspan="5" class="empty">{{ NR }}</td></tr>
+      <tr><td><strong>{{ d.label }}</strong></td><td colspan="5" class="empty">{{ E }}</td></tr>
       {% endfor %}
     {% endfor %}
     </tbody>
   </table>
 </section>
 
-{# ============================== 5. STAKEHOLDERS ============================== #}
+{# ================================================================ 5. STAKEHOLDERS #}
 <section>
-  <h2>5. Stakeholders</h2>
-  {% if s.stakeholders %}
+  <div class="sec-head">
+  <h2 id="sec-5">5. Stakeholders</h2>
+  </div>
+  {% if vm.stakeholders %}
   <table>
     <thead><tr><th class="w-lg">Stakeholder</th><th class="w-sm">Type</th><th>Interest</th><th>Impact on them</th><th class="w-lg">ACME contact</th></tr></thead>
     <tbody>
-    {% for st in s.stakeholders %}
-      <tr><td>{{ st.name }}</td><td>{{ st.type or NR }}</td><td>{{ (st.interest or NR) | linkify }}</td><td>{{ (st.impact or NR) | linkify }}</td><td>{{ st.acme_contact or NR }}</td></tr>
-    {% endfor %}
+    {% for st in vm.stakeholders %}<tr><td>{{ st.name }}</td><td>{{ st.type }}</td><td>{{ (st.interest or E) | linkify }}</td><td>{{ (st.impact or E) | linkify }}</td><td>{{ st.acme_contact or E }}</td></tr>{% endfor %}
     </tbody>
   </table>
-  {% else %}
-  <p class="empty">{{ NR }}</p>
-  {% endif %}
+  {% else %}{{ empty_line() }}{% endif %}
 </section>
 
-{# ============================== 6. ACTION PLAN ============================== #}
+{# ================================================================ 6. ACTION PLAN #}
 <section>
-  <h2>6. Action plan</h2>
-  <p class="note">Recommendations drafted by the system. Status shows what the user has reported; nothing is executed by the system.</p>
-  {% if actions_sorted %}
+  <div class="sec-head">
+  <h2 id="sec-6">6. Action plan</h2>
+  <p class="note keep-next">Recommendations drafted by the system. A status shows what the user reported; nothing is executed by the system.
+    Status: {{ status("proposed", "Proposed") }} {{ status("approved", "Approved") }} {{ status("in_progress", "In progress") }}
+    {{ status("completed", "Completed") }} {{ status("verified_effective", "Verified effective") }}
+    {{ status("verified_ineffective", "Verified ineffective") }} {{ status("dropped", "Dropped") }}</p>
+  </div>
+  {% if vm.actions_total %}
+  {% for g in vm.action_groups %}
+  <h3>{{ g.label }}</h3>
+  {% if g.actions %}
   <table class="actions">
-    <thead><tr><th>Action</th><th class="w-md">Owner · approver</th><th class="w-sm">When</th><th class="w-sm">Status</th><th class="w-md">Based on</th></tr></thead>
+    <thead><tr><th>Action</th><th class="w-md">Owner · approver</th><th class="w-sm">When</th><th class="w-md">Status</th><th class="w-md">Based on</th></tr></thead>
     <tbody>
-    {% for a in actions_sorted %}
+    {% for a in g.actions %}
       <tr id="ref-{{ a.action_id }}">
         <td>
           <span class="id">{{ a.action_id }}</span> <strong>{{ a.title }}</strong>
-          <div class="sub">{{ (a.what_it_does or NR) | linkify }}</div>
-          <div class="sub"><span class="muted">Expected effect:</span> {{ (a.expected_effect or NR) | linkify }}</div>
+          <div class="sub">{{ a.what_it_does | linkify }}</div>
+          <div class="sub"><span class="muted">Expected effect:</span> {{ (a.expected_effect or E) | linkify }}</div>
           {% if a.result_evidence_source_ids %}<div class="sub"><span class="muted">Result evidence:</span> {{ a.result_evidence_source_ids | join(", ") | linkify }}</div>{% endif %}
           {% if a.options_considered %}
           <div class="options">
             <div class="box-title">Options considered</div>
             {% for o in a.options_considered %}
-            <div class="option {{ 'chosen' if o.chosen }}">
-              <strong>{{ "✔ Recommended:" if o.chosen else "○ Alternative:" }}</strong> {{ o.option | linkify }}
-              <span class="muted">· Pros: {{ (o.pros or NR) | linkify }} · Cons: {{ (o.cons or NR) | linkify }}</span>
-            </div>
+            <div class="option{{ ' chosen' if o.chosen }}"><strong>{{ "✓ Recommended:" if o.chosen else "Alternative:" }}</strong> {{ o.option | linkify }}
+              <span class="muted">· Pros: {{ (o.pros or E) | linkify }} · Cons: {{ (o.cons or E) | linkify }}</span></div>
             {% endfor %}
           </div>
           {% endif %}
         </td>
-        <td>{{ a.owner or NR }}{% if a.approver %}<div class="sub">Approver: {{ a.approver }}</div>{% endif %}</td>
-        <td><span class="prio prio-{{ a.priority }}">{{ priority_label(a.priority) }}</span><div class="sub">{{ a.timing or NR }}</div></td>
-        <td><span class="chip chip-{{ a.status }}">{{ status_label(a.status) }}</span></td>
+        <td>{{ a.owner }}{% if a.approver %}<div class="sub">Approver: {{ a.approver }}</div>{% endif %}</td>
+        <td><span class="prio">{{ a.priority_label }}</span><div class="sub">{{ a.timing }}</div></td>
+        <td>{{ status(a.status, a.status_label) }}</td>
         <td>{{ refs(a.basis_source_ids) }}</td>
       </tr>
     {% endfor %}
     </tbody>
   </table>
-  {% else %}
-  <p class="empty">{{ NR }}</p>
-  {% endif %}
-</section>
+  {% else %}{{ empty_line("No " ~ g.priority ~ " actions.") }}{% endif %}
+  {% endfor %}
+  {% else %}{{ empty_line() }}{% endif %}
 
-{# ============================== 7. OUTLOOK ============================== #}
-<section>
-  <h2>7. Outlook if priority actions succeed</h2>
-  {% set o = s.outlook %}
-  <p>Expected remaining risk if the P1 actions work:
-    {% if o.residual_risk_if_p1_effective %}<span class="risk-inline risk-{{ risk_css(o.residual_risk_if_p1_effective) }}">{{ o.residual_risk_if_p1_effective }}</span>{% else %}{{ NR }}{% endif %}
-  </p>
+  <h3>Outlook if the P1 actions succeed</h3>
+  <p>Expected remaining risk: {% if vm.outlook.residual_risk_if_p1_effective %}<span class="risk-chip risk-{{ risk_css(vm.outlook.residual_risk_if_p1_effective) }}">{{ vm.outlook.residual_risk_if_p1_effective }}</span>{% else %}{{ E }}{% endif %}</p>
   <div class="grid2">
-  {% for title, items in [("Why", o.reasons), ("Assumptions", o.assumptions), ("Cannot be estimated", o.cannot_estimate), ("Pattern warnings", o.pattern_warnings)] %}
-    <div><h3>{{ title }}</h3>
-    <ul>{% for x in items or [] %}<li>{{ x | linkify }}</li>{% else %}<li class="muted">{{ NR }}</li>{% endfor %}</ul></div>
+  {% for title, items in [("Why", vm.outlook.reasons), ("Assumptions", vm.outlook.assumptions), ("Cannot be estimated", vm.outlook.cannot_estimate), ("Pattern warnings", vm.outlook.pattern_warnings)] %}
+    <div><h4>{{ title }}</h4><ul>{% for x in items %}<li>{{ x | linkify }}</li>{% else %}<li class="empty">{{ E }}</li>{% endfor %}</ul></div>
   {% endfor %}
   </div>
 </section>
 
-{# ============================== 8. CHANGES + OPEN QUESTIONS ============================== #}
+{# ================================================================ 7. CHANGES #}
 <section>
-  <h2>8. Changes since {% if is_initial %}previous version{% else %}v{{ version - 1 }}{% endif %} and open questions</h2>
-  {% if is_initial %}<p><strong>Initial assessment.</strong> There is no previous version.</p>{% endif %}
-  <p><strong>Risk:</strong> {% if s.risk.previous_level %}{{ s.risk.previous_level }} → {% endif %}{{ s.risk.level or NR }}
-    {% if not is_initial and s.risk.previous_level == s.risk.level %}(unchanged){% endif %}</p>
-  {% set ch_text = narrative.changes_summary or (changes.summary if changes else None) %}
-  {% if ch_text or not is_initial %}<p>{{ (ch_text or NR) | linkify }}</p>{% endif %}
-  {% if changes %}
+  <div class="sec-head">
+  <h2 id="sec-7">7. Changes since {% if vm.replaces %}v{{ vm.replaces }}{% else %}the previous version{% endif %}</h2>
+  </div>
+  {% if not vm.replaces %}
+  <p><strong>First assessment.</strong> There is no previous version.</p>
+  {% endif %}
+  <p><strong>Risk:</strong> {% if vm.risk.previous_level %}{{ vm.risk.previous_level }} → {% endif %}{{ vm.risk.level or E }} · {{ vm.risk.trend.text }}</p>
+  {% if vm.narrative.changes_summary or (vm.changelog_entry and vm.changelog_entry.summary) %}
+  <p>{{ (vm.narrative.changes_summary or vm.changelog_entry.summary) | linkify }}</p>
+  {% elif vm.replaces %}{{ empty_line() }}{% endif %}
+  {% if vm.replaces %}
   <table class="keep">
     <tbody>
-      <tr><th class="w-lg">New evidence</th><td>{{ refs(changes.new_source_ids) }}</td></tr>
-      <tr><th>Claim changes</th><td>{% for x in changes.claim_changes or [] %}{{ x | linkify }}<br>{% else %}{{ NR }}{% endfor %}</td></tr>
-      <tr><th>Action changes</th><td>{% for x in changes.action_changes or [] %}{{ x | linkify }}<br>{% else %}{{ NR }}{% endfor %}</td></tr>
+      {% for kind, label in [("evidence", "New evidence"), ("claim", "Claim changes"), ("action", "Action changes")] %}
+      <tr><th class="w-lg">{{ label }}</th><td>{% for c in vm.changes if c.kind == kind %}<div class="refline">{{ c.text | linkify }}</div>{% else %}<span class="muted">{{ E }}</span>{% endfor %}</td></tr>
+      {% endfor %}
     </tbody>
   </table>
-  {% else %}
-  <p class="empty">No change record for this version.</p>
-  {% endif %}
-
-  <h3>Open questions</h3>
-  {% if open_questions %}
-  <table>
-    <thead><tr><th>Question</th><th class="w-md">Owner</th><th class="w-xs">Raised</th></tr></thead>
-    <tbody>
-    {% for q in open_questions %}<tr><td>{{ q.question | linkify }}</td><td>{{ q.owner or NR }}</td><td>v{{ q.raised_in_version }}</td></tr>{% endfor %}
-    </tbody>
-  </table>
-  {% else %}
-  <p class="empty">{{ NR }}</p>
   {% endif %}
 </section>
 
-{# ============================== 9. CLOSE-OUT ============================== #}
-{% if is_closed %}
+{# ================================================================ 8. OPEN QUESTIONS #}
 <section>
-  <h2>9. Case closed: remaining risk, open actions, conditions for reopening</h2>
-  {% set cl = s.closure %}
-  <p>{{ (narrative.closure_summary or NR) | linkify }}</p>
-  <p><strong>Remaining risk:</strong> {{ (cl.remaining_risk or NR) | linkify }}</p>
+  <div class="sec-head">
+  <h2 id="sec-8">8. Open questions</h2>
+  </div>
+  {% if vm.open_questions %}
+  <table>
+    <thead><tr><th>Question</th><th class="w-md">Owner</th><th class="w-xs">Raised</th></tr></thead>
+    <tbody>{% for q in vm.open_questions %}<tr><td>{{ q.question | linkify }}</td><td>{{ q.owner or E }}</td><td>v{{ q.raised_in_version }}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% else %}{{ empty_line() }}{% endif %}
+</section>
+
+{# ================================================================ 9. CLOSURE #}
+{% if vm.is_closed %}
+<section>
+  <div class="sec-head">
+  <h2 id="sec-9">9. Case closure: remaining risk, open actions, conditions for reopening</h2>
+  </div>
+  <p>{{ (vm.narrative.closure_summary or E) | linkify }}</p>
+  <p><strong>Remaining risk:</strong> {{ (vm.closure.remaining_risk or E) | linkify }}</p>
   <h3>Open actions</h3>
-  <ul>
-  {% for aid in cl.open_actions or [] %}
-    <li>{{ aid | linkify }}{% if actions_by_id[aid] %}: {{ actions_by_id[aid].title }} ({{ status_label(actions_by_id[aid].status) }}){% endif %}</li>
-  {% else %}<li>{{ NR }}</li>{% endfor %}
-  </ul>
+  <ul>{% for a in vm.closure.open_actions %}<li>{{ a.action_id | linkify }}{% if a.title %}: {{ a.title }} ({{ a.status_label }}){% endif %}</li>{% else %}<li class="empty">{{ E }}</li>{% endfor %}</ul>
   <h3>Conditions for reopening</h3>
-  <ul>{% for x in cl.reopen_conditions or [] %}<li>{{ x | linkify }}</li>{% else %}<li>{{ NR }}</li>{% endfor %}</ul>
+  <ul>{% for x in vm.closure.reopen_conditions %}<li>{{ x | linkify }}</li>{% else %}<li class="empty">{{ E }}</li>{% endfor %}</ul>
 </section>
 {% endif %}
 
-{# ============================== APPENDICES ============================== #}
+{# ================================================================ APPENDICES #}
 <div class="appendix-divider">Appendices</div>
 
 <section>
-  <h2>Appendix A · Sources cited</h2>
-  {% if cited_sources %}
+  <div class="sec-head">
+  <h2 id="app-a">Appendix A · Sources cited</h2>
+  </div>
+  {% if vm.cited_sources %}
   <table>
     <thead><tr><th class="w-xs">ID</th><th>Source</th><th class="w-sm">Date</th><th class="w-md">Type</th><th>Reliability note</th></tr></thead>
     <tbody>
-    {% for src in cited_sources %}
+    {% for src in vm.cited_sources %}
       <tr id="ref-{{ src.source_id }}">
         <td><span class="id">{{ src.source_id }}</span></td>
-        <td>{{ src.title }}{% if src.file %}<div class="sub">{{ src.file.split("/")[-1] }}</div>{% endif %}
+        <td>{{ src.title }}{% if src.file_name %}<div class="sub">{{ src.file_name }}</div>{% endif %}
           {% if src.duplicate_of %}<div class="sub">Copy of {{ src.duplicate_of | linkify }}: not independent evidence</div>{% endif %}</td>
-        <td class="nowrap">{{ src.date or NR }}</td>
-        <td>{{ category_label(src.category) }}{% if src.time_relevance == "historical" %}<div class="sub">Historical: not evidence about this incident</div>{% endif %}</td>
-        <td>{{ src.reliability_note or NR }}</td>
+        <td class="nowrap">{{ src.date or E }}</td>
+        <td><span class="cat cat-{{ src.category }}">{{ src.category_label }}</span>{% if src.time_relevance == "historical" %}<div class="sub">Historical: not evidence about this incident</div>{% endif %}</td>
+        <td>{{ src.reliability_note or E }}</td>
       </tr>
     {% endfor %}
     </tbody>
   </table>
-  {% else %}
-  <p class="empty">{{ NR }}</p>
-  {% endif %}
+  {% else %}{{ empty_line() }}{% endif %}
 </section>
 
 <section>
-  <h2>Appendix B · Risk method</h2>
+  <div class="sec-head">
+  <h2 id="app-b">Appendix B · Risk method</h2>
+  </div>
   <p><strong>Step 1, per domain.</strong> Each domain (reputational, economic, legal/regulatory) is scored for Severity (S) and Likelihood/Exposure (L), each from 1 to 4. Domain score = S × L.</p>
   <table class="keep">
     <thead><tr><th class="w-xs"></th><th>Severity (how bad if it happens / continues)</th><th>Likelihood / exposure (how probable and widespread now)</th></tr></thead>
@@ -328,6 +390,7 @@
     </tbody>
   </table>
   <p><strong>Step 2, overall level.</strong> Highest domain score: 1–3 Low · 4–6 Medium · 8–9 High · 12–16 Critical.</p>
+  <div class="keep-block">
   <p><strong>Step 3, floors.</strong></p>
   <ul>
     <li><strong>F1</strong> Credible report of fire, smoke, burning, electric shock or injury involving a product on the market, even if unconfirmed → at least High.</li>
@@ -335,65 +398,56 @@
     <li><strong>F3</strong> Confirmed or likely unauthorised access to customer personal data or recordings → at least High.</li>
     <li><strong>F4</strong> The level may only drop versus the previous version if a claim was disproved or downgraded, or an action was verified effective.</li>
   </ul>
+  </div>
   <p>Likelihood is about the world (exposure, spread, mechanism); evidence confidence is about our sources. Both are reported and never merged. A user-set focus changes ordering and depth, never scores or the level.</p>
 </section>
 
 <section>
-  <h2>Appendix C · Quality checks and claim history</h2>
+  <div class="sec-head">
+  <h2 id="app-c">Appendix C · Quality checks and history</h2>
+  </div>
   <h3>Checks on the written summaries</h3>
-  {% if narrative_warnings %}
-  <ul class="warn">{% for w in narrative_warnings %}<li>{{ w }}</li>{% endfor %}</ul>
-  {% elif narrative_warnings is none %}
-  <p class="empty">Narrative checks not run.</p>
-  {% else %}
-  <p class="empty">No issues found in the narrative checks.</p>
-  {% endif %}
+  {% if vm.narrative_warnings %}
+  <ul class="warn">{% for w in vm.narrative_warnings %}<li>{{ w }}</li>{% endfor %}</ul>
+  {% elif vm.narrative_warnings is none %}{{ empty_line("Narrative checks not run.") }}
+  {% else %}{{ empty_line("No issues found in the narrative checks.") }}{% endif %}
 
   <h3>Checks on the case data</h3>
-  {% if data_warnings or cited_missing %}
-  <ul class="warn">
-    {% for w in data_warnings %}<li>{{ w }}</li>{% endfor %}
-    {% if cited_missing %}<li>Cited but missing from the source register: {{ cited_missing | join(", ") }}</li>{% endif %}
-  </ul>
-  {% else %}
-  <p class="empty">No issues found in the case data.</p>
-  {% endif %}
+  {% if vm.integrity_warnings %}
+  <ul class="warn">{% for w in vm.integrity_warnings %}<li>{{ w }}</li>{% endfor %}</ul>
+  {% else %}{{ empty_line("No issues found in the case data.") }}{% endif %}
 
   <h3>Safety net on other agents' texts</h3>
-  <p class="note">Banned phrases (KB-03, KB-09, KB-10), personal data and wording that may blame a customer, in texts written by A2–A4. Warnings only: A5 does not change these texts.</p>
-  {% if other_agent_warnings %}
-  <ul class="warn">{% for w in other_agent_warnings %}<li>{{ w }}</li>{% endfor %}</ul>
-  {% else %}
-  <p class="empty">No issues found.</p>
-  {% endif %}
+  <p class="note">Banned phrases (KB-03, KB-04, KB-09, KB-10), personal data, social handles in public drafts (D-016) and wording that may blame a customer, in texts written by A2–A4. Warnings only: A5 does not change these texts.</p>
+  {% if vm.other_agent_warnings %}
+  <ul class="warn">{% for w in vm.other_agent_warnings %}<li>{{ w }}</li>{% endfor %}</ul>
+  {% else %}{{ empty_line("No issues found.") }}{% endif %}
 
-  <h3>Unresolved QA notes (A4 Critic)</h3>
-  {% if unresolved_qa %}
+  <h3>Unresolved QA notes (A4 Critic, A3 checks)</h3>
+  {% if vm.unresolved_qa %}
   <table>
     <thead><tr><th class="w-xs">Target</th><th class="w-sm">Item</th><th>Problem</th><th>Fix hint</th><th class="w-xs">Blocking</th></tr></thead>
     <tbody>
-    {% for i in unresolved_qa %}
-      <tr><td>{{ i.target }}</td><td>{{ (i.item_id or "—") | linkify }}</td><td>{{ i.problem | linkify }}</td><td>{{ (i.fix_hint or NR) | linkify }}</td><td>{{ "yes" if i.blocking else "no" }}</td></tr>
-    {% endfor %}
+    {% for i in vm.unresolved_qa %}<tr><td>{{ i.target }}</td><td>{{ (i.item_id or "—") | linkify }}</td><td>{{ i.problem | linkify }}</td><td>{{ (i.fix_hint or E) | linkify }}</td><td>{{ "yes" if i.blocking else "no" }}</td></tr>{% endfor %}
     </tbody>
   </table>
-  {% else %}
-  <p class="empty">{{ NR }}</p>
-  {% endif %}
+  {% else %}{{ empty_line() }}{% endif %}
 
   <h3>Claim history</h3>
-  {% if s.claims %}
+  {% if vm.claim_history %}
   <table>
     <thead><tr><th class="w-xs">Claim</th><th class="w-xs">Version</th><th class="w-md">From → to</th><th>Reason</th><th class="w-md">Sources</th></tr></thead>
-    <tbody>
-    {% for c in s.claims %}{% for h in c.change_history or [] %}
-      <tr><td>{{ c.claim_id | linkify }}</td><td>v{{ h.version }}</td><td>{{ h["from"] or "new" }} → {{ h.to }}</td><td>{{ (h.reason or NR) | linkify }}</td><td>{{ (h.source_ids or []) | join(", ") | linkify }}</td></tr>
-    {% endfor %}{% endfor %}
-    </tbody>
+    <tbody>{% for h in vm.claim_history %}<tr><td>{{ h.claim_id | linkify }}</td><td>v{{ h.version }}</td><td>{{ h["from"] or "new" }} → {{ h.to }}</td><td>{{ h.reason | linkify }}</td><td>{{ h.source_ids | join(", ") | linkify }}</td></tr>{% endfor %}</tbody>
   </table>
-  {% else %}
-  <p class="empty">{{ NR }}</p>
-  {% endif %}
+  {% else %}{{ empty_line() }}{% endif %}
+
+  <h3>Action history</h3>
+  {% if vm.action_history %}
+  <table>
+    <thead><tr><th class="w-xs">Action</th><th class="w-xs">Version</th><th class="w-md">From → to</th><th>Reason</th></tr></thead>
+    <tbody>{% for h in vm.action_history %}<tr><td>{{ h.action_id | linkify }}</td><td>v{{ h.version }}</td><td>{% if h["from"] and h["from"] == h.to %}revised ({{ status_label(h.to) }}){% else %}{{ status_label(h["from"]) if h["from"] else "new" }} → {{ status_label(h.to) }}{% endif %}</td><td>{{ h.reason | linkify }}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% else %}{{ empty_line() }}{% endif %}
 </section>
 
 </body>

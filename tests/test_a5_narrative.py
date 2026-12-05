@@ -197,7 +197,8 @@ def test_banned_phrase_allowed_when_case_data_says_so(state):
 def test_personal_data_is_caught():
     text = dict(GOOD, situation="Posted by @charger_fan, contact jane.doe@mail.com or +49 170 1234567.")
     problems = a5_report.find_personal_data(text)
-    assert problems and all(x in problems[0] for x in ("@charger_fan", "jane.doe@mail.com", "+49 170 1234567"))
+    assert problems and all(x in problems[0] for x in ("jane.doe@mail.com", "+49 170 1234567"))
+    assert "@charger_fan" not in problems[0]  # D-016: a poster's handle may appear in the internal report
 
 
 def test_dates_and_batches_are_not_personal_data():
@@ -296,11 +297,11 @@ def test_bad_number_twice_is_flagged_not_dropped(state):
 
 
 def test_hard_problems_share_one_retry(state):
-    client = FakeClient(dict(GOOD, situation="12,500 units [C-899]. Contact @someone."), GOOD)
+    client = FakeClient(dict(GOOD, situation="12,500 units [C-899]. Contact someone@mail.com."), GOOD)
     narrative, warnings = a5_report.write_narrative(state, client=client, run_fact_check=False)
     assert len(client.calls) == 2
     feedback = _retry_feedback(client)
-    assert "12,500" in feedback and "C-899" in feedback and "@someone" in feedback
+    assert "12,500" in feedback and "C-899" in feedback and "someone@mail.com" in feedback
     assert narrative == GOOD and warnings == []
 
 
@@ -432,6 +433,14 @@ def test_run_returns_a5output_and_writes_no_files(case_state, tmp_cases):
     assert out.narrative_warnings == []
     assert case_state == before
     assert not list(tmp_cases.rglob("*.pdf"))
+
+
+def test_run_reports_case_data_problems_as_warnings(case_state):
+    """Session 6: an action cites a source that is not registered; A5 says so instead of hiding it."""
+    s = case_state.model_copy(deep=True)
+    s.actions[0].basis_source_ids = s.actions[0].basis_source_ids + ["U-99"]
+    out = a5_report.run(s, None, None, client=FakeClient(dict(GOOD, changes_summary="Risk stays High [C-001]."), NO_ISSUES))
+    assert out.narrative_warnings == ["Case data: Cited but missing from the source register: U-99"]
 
 
 def test_pipeline_picks_up_real_a5_and_renderer():

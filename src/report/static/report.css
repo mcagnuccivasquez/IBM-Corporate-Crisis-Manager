@@ -1,0 +1,215 @@
+/* A5 Crisis Management Report: print stylesheet (session 6 redesign).
+   Fonts: IBM Plex (SIL Open Font License, see fonts/OFL-LICENSE.txt), bundled so the PDF is
+   identical offline. Four visual rules:
+     1. risk level  = colour + word + position on a 4-step scale (risk colours appear nowhere else)
+     2. evidence strength / confidence = monochrome bar meter
+     3. every source citation carries its category tag
+     4. action status = dot shape (empty / half / three-quarter / full / ticked / crossed) + word  */
+
+@font-face { font-family: "IBM Plex Sans"; src: url("fonts/IBMPlexSans-Regular.woff2") format("woff2"); font-weight: 400; font-style: normal; }
+@font-face { font-family: "IBM Plex Sans"; src: url("fonts/IBMPlexSans-Italic.woff2") format("woff2"); font-weight: 400; font-style: italic; }
+@font-face { font-family: "IBM Plex Sans"; src: url("fonts/IBMPlexSans-SemiBold.woff2") format("woff2"); font-weight: 600; font-style: normal; }
+@font-face { font-family: "IBM Plex Sans"; src: url("fonts/IBMPlexSans-Bold.woff2") format("woff2"); font-weight: 700; font-style: normal; }
+@font-face { font-family: "IBM Plex Serif"; src: url("fonts/IBMPlexSerif-SemiBold.woff2") format("woff2"); font-weight: 600; font-style: normal; }
+@font-face { font-family: "IBM Plex Mono"; src: url("fonts/IBMPlexMono-Regular.woff2") format("woff2"); font-weight: 400; font-style: normal; }
+
+:root {
+  --ink: #161b22;
+  --ink-2: #3d4652;
+  --muted: #66707c;
+  --line: #d4dae2;
+  --line-2: #e8ecf1;
+  --paper: #ffffff;
+  --tint: #f5f7fa;
+  --navy: #13294b;
+  --navy-2: #2f4a73;
+  --link: #2f5d8a;
+  /* rule 1: risk colours (only for risk) */
+  --risk-low: #2e7d32;      --risk-low-bg: #e6f3e7;
+  --risk-medium: #a87400;   --risk-medium-bg: #fbf1d6;
+  --risk-high: #c2510c;     --risk-high-bg: #fde7d6;
+  --risk-critical: #a4161a; --risk-critical-bg: #f9dcdc;
+  /* evidence tags (claim status) */
+  --ok: #2e6b3a; --ok-bg: #e5f0e7;
+  --warn: #8a5a00; --warn-bg: #fbf0d4;
+  --grey: #4f5b66; --grey-bg: #eceff2;
+  --sans: "IBM Plex Sans", Helvetica, Arial, sans-serif;
+  --serif: "IBM Plex Serif", Georgia, serif;
+  --mono: "IBM Plex Mono", Menlo, Consolas, monospace;
+}
+
+@page {
+  size: A4; margin: 15mm 14mm 18mm 14mm;
+  /* footer: the left text (case · version · classification · disclaimer) is set in the template head */
+  @bottom-left { font-family: "IBM Plex Sans", Helvetica, Arial, sans-serif; font-size: 6.5pt; color: #5b6573;
+                 vertical-align: top; padding-top: 5mm; }
+  @bottom-right { content: "Page " counter(page) " of " counter(pages); font-family: "IBM Plex Sans", Helvetica, Arial, sans-serif;
+                  font-size: 6.5pt; color: #5b6573; vertical-align: top; padding-top: 5mm; white-space: nowrap; }
+}
+/* Symbols: only glyphs that IBM Plex Sans contains (↑ ↓ • ✓ → ·), so no fallback font is embedded */
+
+* { box-sizing: border-box; }
+html, body { background: var(--paper); }
+body { margin: 0; font-family: var(--sans); font-size: 9.2pt; line-height: 1.45; color: var(--ink); }
+p { margin: 3px 0 7px; }
+a { color: inherit; text-decoration: none; }
+ul { margin: 2px 0 6px; padding-left: 16px; }
+li { margin-bottom: 2px; }
+/* long words, IDs and URLs wrap instead of overflowing */
+td, p, li, .sub, .panel, .exec-box { overflow-wrap: anywhere; word-break: normal; }
+
+/* ---------------------------------------------------------------- masthead */
+.masthead { border-bottom: 3px solid var(--navy); padding-bottom: 7px; margin-bottom: 9px; }
+.mast-top { display: flex; justify-content: space-between; align-items: baseline; }
+.brand { font-size: 8pt; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--navy); }
+.classification { font-size: 7.5pt; letter-spacing: .08em; text-transform: uppercase; color: var(--muted);
+                  border: 1px solid var(--line); padding: 1px 6px; border-radius: 2px; }
+h1 { font-family: var(--serif); font-weight: 600; font-size: 24pt; line-height: 1.1; color: var(--navy); margin: 4px 0 2px; }
+.meta { font-size: 8.5pt; color: var(--ink-2); }
+
+/* ---------------------------------------------------------------- risk band (page 1) */
+.riskband { display: grid; grid-template-columns: 1.05fr 1.6fr 0.95fr; gap: 0; border: 1px solid var(--line);
+            border-top: 5px solid var(--rc, var(--grey)); background: var(--tint); margin-bottom: 9px; break-inside: avoid; }
+.riskband > div { padding: 8px 11px; }
+.riskband > div + div { border-left: 1px solid var(--line); }
+.label { font-size: 7pt; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.level-word { font-family: var(--serif); font-weight: 600; font-size: 22pt; line-height: 1.05; color: var(--rc, var(--ink)); margin-top: 2px; }
+.trend { font-size: 8.5pt; font-weight: 600; margin-top: 3px; color: var(--ink-2); }
+.trend-escalated::before { content: "↑ "; color: var(--risk-critical); }
+.trend-lowered::before { content: "↓ "; color: var(--risk-low); }
+.trend-unchanged::before { content: "= "; }
+.trend-first::before { content: "• "; color: var(--navy); }
+.scale { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; margin-top: 12px; }
+.step { position: relative; text-align: center; font-size: 7.5pt; padding: 4px 0 3px; color: var(--muted);
+        border: 1px solid var(--line); border-bottom: 4px solid var(--sc); background: var(--paper); }
+.step.current { background: var(--scb); color: var(--ink); font-weight: 700; border: 1.5px solid var(--sc); border-bottom-width: 4px; }
+.step.current .step-name::after { content: ""; display: inline-block; width: 5px; height: 5px; border-radius: 50%;
+                                  background: var(--sc); margin-left: 4px; vertical-align: 1px; }
+.prev-mark { position: absolute; top: -11px; left: 0; right: 0; font-size: 6.5pt; color: var(--ink-2); font-weight: 600; }
+.rail { margin-top: 7px; display: flex; flex-wrap: wrap; gap: 3px; align-items: center; }
+.rail .label { margin-right: 3px; }
+.rail-item { font-size: 6.8pt; padding: 0 5px; border: 1px solid var(--sc); border-left-width: 3px; color: var(--ink-2); background: var(--paper); white-space: nowrap; }
+.rail-item.current { background: var(--scb); font-weight: 700; color: var(--ink); }
+.conf-word { font-weight: 600; font-size: 9.5pt; margin-top: 2px; }
+.rb-confidence .meter { margin-top: 9px; }
+.rb-confidence .meter .bar { width: 20px; height: 9px; }
+
+/* rule 1: risk colours via variables (--rc on the band, --sc/--scb on steps and rail items) */
+.risk-low { --rc: var(--risk-low); --sc: var(--risk-low); --scb: var(--risk-low-bg); }
+.risk-medium { --rc: var(--risk-medium); --sc: var(--risk-medium); --scb: var(--risk-medium-bg); }
+.risk-high { --rc: var(--risk-high); --sc: var(--risk-high); --scb: var(--risk-high-bg); }
+.risk-critical { --rc: var(--risk-critical); --sc: var(--risk-critical); --scb: var(--risk-critical-bg); }
+.risk-none { --rc: var(--grey); --sc: var(--line); --scb: var(--grey-bg); }
+.risk-chip { display: inline-block; padding: 0 7px; font-weight: 700; border: 1.5px solid var(--sc); background: var(--scb); border-radius: 2px; }
+
+/* rule 2: monochrome bar meter (evidence strength / confidence) */
+.meter { display: inline-flex; gap: 2px; vertical-align: middle; }
+.meter .bar { width: 12px; height: 7px; border: 1px solid var(--navy-2); background: var(--paper); }
+.meter .bar.on { background: var(--navy-2); }
+
+/* ---------------------------------------------------------------- page-1 panels */
+.closure-box { border: 1px solid var(--navy); border-left: 5px solid var(--navy); background: #eef2f8; padding: 6px 11px; margin-bottom: 8px; break-inside: avoid; }
+.exec-box { border-left: 4px solid var(--navy); background: var(--tint); padding: 6px 11px; margin-bottom: 8px; break-inside: avoid; }
+.exec-box p { font-size: 9.8pt; margin: 2px 0 0; }
+.box-title { font-size: 7pt; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--navy); }
+.box-title.spaced { margin-top: 7px; }
+.summary-grid { display: grid; grid-template-columns: 1fr 1.7fr; gap: 8px; margin-bottom: 8px; break-inside: avoid; }
+.summary-grid .panel.wide:first-child { order: 0; }
+.summary-grid:nth-of-type(odd) { grid-template-columns: 1.7fr 1fr; }
+.panel { border: 1px solid var(--line); padding: 6px 9px; background: var(--paper); }
+ul.plain { list-style: none; padding: 0; margin: 4px 0 0; }
+ul.plain li { margin-bottom: 4px; }
+ul.changes li { padding-left: 9px; border-left: 2px solid var(--line); }
+ul.changes li.ch-evidence { border-left-color: var(--navy-2); }
+ul.changes li.ch-claim { border-left-color: var(--warn); }
+ul.changes li.ch-action { border-left-color: var(--ok); }
+table.mini { width: auto; margin: 3px 0 0; border: none; }
+table.mini td { border: none; padding: 1px 10px 1px 0; }
+table.pipeline td:first-child { min-width: 95px; }
+.more { font-size: 7.8pt; margin: 3px 0 0; }
+.more a { color: var(--link); }
+.legend { font-size: 7.6pt; color: var(--ink-2); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+          padding: 4px 0; margin-bottom: 2px; break-inside: avoid; }
+
+/* ---------------------------------------------------------------- sections */
+section { margin-bottom: 8px; }
+h2 { font-family: var(--serif); font-weight: 600; font-size: 13pt; color: var(--navy); margin: 16px 0 6px;
+     padding-bottom: 2px; border-bottom: 1px solid var(--line); break-after: avoid; }
+h3 { font-size: 9.6pt; font-weight: 700; margin: 10px 0 4px; break-after: avoid; }
+h4 { font-size: 8.6pt; font-weight: 700; margin: 4px 0 2px; break-after: avoid; }
+.h3-note { font-weight: 400; font-size: 7.8pt; color: var(--muted); }
+.h3-row { display: flex; align-items: baseline; gap: 6px; margin: 10px 0 4px; break-after: avoid; }
+.h3-row h3 { margin: 0; }  /* the note stays out of the heading, so the PDF bookmark is just the title */
+.keep-next { break-after: avoid; page-break-after: avoid; }
+.appendix-divider { margin: 20px 0 0; padding-top: 5px; border-top: 3px double var(--navy); font-size: 7.5pt;
+                    letter-spacing: .14em; text-transform: uppercase; color: var(--navy); font-weight: 600; break-after: avoid; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px; }
+.note { font-size: 7.8pt; color: var(--muted); }
+.muted { color: var(--muted); }
+.empty { color: var(--muted); font-style: italic; }
+.warn { color: #8a1c1c; }
+.sub { font-size: 7.9pt; color: var(--ink-2); margin-top: 2px; }
+.nowrap { white-space: nowrap; }
+
+/* evidence status tags */
+.tag { display: inline-block; padding: 0 7px; font-size: 8pt; font-weight: 700; border: 1px solid; border-radius: 2px; }
+.tag-confirmed { color: var(--ok); background: var(--ok-bg); border-color: var(--ok); }
+.tag-unconfirmed { color: var(--warn); background: var(--warn-bg); border-color: var(--warn); }
+.tag-disproved { color: var(--grey); background: var(--grey-bg); border-color: var(--grey); }
+
+/* ---------------------------------------------------------------- tables */
+table { width: 100%; border-collapse: collapse; margin: 3px 0 8px; }
+thead { display: table-header-group; }   /* headers repeat on every page */
+tr { break-inside: avoid; }               /* rows never split */
+th, td { padding: 4px 6px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line-2); }
+th { font-size: 7.3pt; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
+     border-bottom: 1.5px solid var(--navy-2); background: var(--paper); }
+tbody tr:nth-child(even) td { background: #fafbfc; }
+table.mini tr td { background: none !important; }
+tbody th { text-transform: none; letter-spacing: 0; font-size: 8pt; color: var(--ink-2); background: var(--tint); border-bottom: 1px solid var(--line-2); }
+table.keep, .keep-block { break-inside: avoid; }
+td.num { text-align: center; font-variant-numeric: tabular-nums; }
+.w-xs { width: 7%; } .w-sm { width: 11%; } .w-md { width: 16%; } .w-lg { width: 23%; }
+
+/* ---------------------------------------------------------------- references (rule 3) */
+.id, .ref { font-family: var(--mono); font-size: 7.4pt; white-space: nowrap; }
+.id { color: var(--muted); margin-right: 3px; }
+.ref { color: var(--link); }
+.ref-unknown { color: #a4161a; text-decoration: line-through; }
+.ref-unknown .cat { text-decoration: none; }
+sup.cite { font-size: 6.3pt; line-height: 0; margin-left: 1px; }
+sup.cite .ref { font-size: 6.3pt; }
+sup.cite .cat { font-size: 5.4pt; border: none; padding: 0; margin-left: 1px; letter-spacing: 0; }
+.refline { margin-bottom: 2px; line-height: 1.3; }
+.ref-title { font-size: 7.9pt; color: var(--ink-2); }
+.cat { font-family: var(--sans); font-size: 6.2pt; font-weight: 600; letter-spacing: .03em; text-transform: uppercase;
+       margin-left: 2px; padding: 0 3px; border: 1px solid var(--line); border-radius: 2px; color: var(--muted); vertical-align: 1px; }
+.cat-incident_evidence { color: var(--navy-2); border-color: var(--navy-2); }
+.cat-company_record { color: var(--ok); border-color: var(--ok); }
+.cat-historical_case { color: var(--grey); border-style: dashed; }
+.cat-informal_note { color: var(--warn); border-color: var(--warn); border-style: dotted; }
+.cat-planning_assumption { color: var(--warn); border-color: var(--warn); }
+.cat-reference { color: var(--ink-2); border-color: var(--ink-2); }
+
+/* ---------------------------------------------------------------- action status (rule 4) */
+.status { display: inline-flex; align-items: center; gap: 4px; font-size: 7.8pt; white-space: nowrap; margin-left: 5px; }
+td > .status:first-child { margin-left: 0; }
+.dot { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--navy-2); background: var(--paper); display: inline-block; }
+.st-approved .dot { background: linear-gradient(90deg, var(--navy-2) 50%, var(--paper) 50%); }
+.st-in_progress .dot { background: conic-gradient(var(--navy-2) 0 75%, var(--paper) 75% 100%); }
+.st-completed .dot { background: var(--navy-2); }
+.st-verified_effective .dot { background: var(--ok); border-color: var(--ok); box-shadow: 0 0 0 1.5px var(--ok-bg), 0 0 0 2.5px var(--ok); }
+.st-verified_effective { font-weight: 700; color: var(--ok); }
+.st-verified_ineffective .dot { background: #a4161a; border-color: #a4161a; }
+.st-verified_ineffective { font-weight: 700; color: #a4161a; }
+.st-dropped { text-decoration: line-through; color: var(--muted); }
+.st-dropped .dot { border-style: dashed; border-color: var(--muted); }
+.prio { font-weight: 700; white-space: nowrap; }
+.options { margin-top: 4px; padding: 3px 6px; background: var(--tint); border-left: 2px solid var(--line); }
+.option { font-size: 7.8pt; margin-top: 2px; }
+.option.chosen { border-left: 2px solid var(--ok); padding-left: 4px; }
+
+/* No heading alone at the bottom of a page: a heading block reserves ~40mm below it while
+   page breaks are decided (padding cancelled by a negative margin, so the layout is unchanged). */
+.sec-head { break-inside: avoid; }
+.sec-head::after { content: ""; display: block; height: 40mm; margin-bottom: -40mm; }
