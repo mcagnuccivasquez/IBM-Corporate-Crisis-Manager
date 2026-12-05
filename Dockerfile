@@ -12,6 +12,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+# Playwright's bundled Node binary needs libatomic1, which the slim image lacks (exit 127).
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libatomic1 \
+ && rm -rf /var/lib/apt/lists/*
+
 # Dependencies first (cached layer), then Chromium + its system libraries for the PDF report.
 COPY requirements.txt .
 RUN pip install -r requirements.txt \
