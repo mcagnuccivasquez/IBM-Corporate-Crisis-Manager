@@ -110,3 +110,12 @@ def test_svgs_survive_the_html_sanitiser():
 
     html = theme._armor_scripts(theme._armor_svgs('<p>x</p><svg viewBox="0 0 1 1"><circle r="1"/></svg>'))
     assert "<svg" not in html and 'data-svg="' in html and html.count("<script>") == 1
+
+
+def test_docker_image_keeps_the_stub_fixtures():
+    """Stub mode reads tests/fixtures/stubs/ at runtime; the image must not drop it (Railway, 5 Dec)."""
+    from pathlib import Path
+
+    lines = [l.strip() for l in (Path(__file__).resolve().parent.parent / ".dockerignore").read_text(encoding="utf-8").splitlines()]
+    assert "tests/" not in lines and "tests" not in lines
+    assert "!tests/fixtures/" in lines
