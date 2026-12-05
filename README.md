@@ -13,5 +13,5 @@ python -m playwright install chromium     # PDF engine, once
 cp .env.example .env          # add your key: ANTHROPIC_API_KEY=sk-ant-...  (no spaces, no quotes)
 pytest                        # no API key needed
 python -m src.pipeline --stubs --text "Customers report hot PCX-100 chargers"   # full flow on stubs
-streamlit run src/app.py      # chat UI (once app.py exists)
+streamlit run src/app.py      # web app: Home · Crisis Manager (chat) · How to use · Workflow · Team
 ```

@@ -1,0 +1,184 @@
+<style>
+.h-hero{position:relative;min-height:calc(100vh - 60px);overflow:hidden;display:grid;place-items:center}
+.h-hero .acme-flow{opacity:.42}
+.h-hero{--orb:min(64vh,600px)}
+.h-orb{position:relative;z-index:2;width:var(--orb);aspect-ratio:1;translate:var(--ox,0px) var(--oy,0px);transition:translate 1.2s cubic-bezier(.2,.8,.2,1);
+  animation:orbIn 1.6s .2s cubic-bezier(.2,.8,.2,1) both}
+.h-orb canvas{width:100%;height:100%;display:block;cursor:crosshair}
+.h-orb.no-gl{border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff6f4 0,#e07aa5 22%,#8b7cdc 48%,#2f6fb5 72%,#2f5f9e 100%)}
+.h-orb::before{content:"";position:absolute;inset:-7%;border-radius:50%;border:1px dashed rgba(20,33,61,.14);animation:spin 80s linear infinite;pointer-events:none}
+.h-orb::after{content:"";position:absolute;inset:-13%;border-radius:50%;border:1px solid rgba(20,33,61,.06);pointer-events:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes orbIn{from{opacity:0;transform:scale(.86)}to{opacity:1;transform:none}}
+.h-words{position:absolute;inset:0;z-index:1;pointer-events:none;color:var(--ink);font-weight:500;letter-spacing:-.03em;
+  font-size:clamp(54px,9.2vw,148px);line-height:.9;text-transform:uppercase}
+/* a white copy of the words, clipped to the orb's circle: words turn white where they cross it */
+.h-words.ink{z-index:3;color:#ffffff;transition:clip-path 1.2s cubic-bezier(.2,.8,.2,1);
+  clip-path:circle(calc(var(--orb) * .43) at calc(50% + var(--ox,0px)) calc(50% + var(--oy,0px)))}
+.h-words span{position:absolute;white-space:nowrap;animation:wordIn 1.3s cubic-bezier(.2,.8,.2,1) both}
+.h-words .w1{top:17%;left:7%;animation-delay:.35s}
+.h-words .w2{top:43%;right:17%;animation-delay:.5s}
+.h-words .w3{bottom:15%;left:15%;animation-delay:.65s}
+@keyframes wordIn{from{opacity:0;transform:translateY(40px)}to{opacity:1;transform:none}}
+.h-corner{position:absolute;font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-mute);z-index:2}
+.h-corner.tl{top:26px;left:32px}.h-corner.br{bottom:26px;right:32px}.h-corner.bl{bottom:26px;left:32px}
+.h-hint{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.24em;
+  text-transform:uppercase;color:rgba(255,255,255,.9);pointer-events:none;animation:hint 4s 2.5s both}
+@keyframes hint{0%{opacity:0}20%,70%{opacity:1}100%{opacity:0}}
+.h-scroll{display:inline-flex;gap:8px;align-items:center}
+.h-scroll i{width:1px;height:26px;background:linear-gradient(#2f6fb5,transparent);animation:drop 1.8s ease-in-out infinite}
+@keyframes drop{0%{transform:scaleY(0);transform-origin:top}50%{transform:scaleY(1);transform-origin:top}51%{transform-origin:bottom}100%{transform:scaleY(0);transform-origin:bottom}}
+
+.h-intro{display:grid;grid-template-columns:1.25fr 1fr;gap:56px;align-items:end}
+.h-cta{display:flex;gap:14px;flex-wrap:wrap;margin-top:30px}
+@media (max-width:900px){.h-intro{grid-template-columns:1fr}}
+
+.h-stats{position:relative;overflow:hidden;border-top:1px solid var(--line);border-bottom:1px solid var(--line);
+  background:linear-gradient(180deg,rgba(246,248,252,.8),rgba(255,255,255,.6));backdrop-filter:blur(6px)}
+.h-stats .acme-grid{position:relative;z-index:1}
+.h-stat{padding:46px 10px;text-align:center}
+.h-stat b{display:block;font-size:clamp(40px,4.6vw,64px);font-weight:500;letter-spacing:-.03em;line-height:1}
+.h-stat span{display:block;margin-top:12px;color:var(--ink-soft);font-size:14px}
+
+.h-pillar .ic{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;margin-bottom:18px;
+  background:linear-gradient(135deg,rgba(47,111,181,.12),rgba(224,122,165,.16));border:1px solid var(--line-strong);font-family:"IBM Plex Mono",monospace;font-size:13px;color:var(--blue)}
+.h-pillar p{color:var(--ink-soft);margin:0;font-size:15px}
+
+.h-report{display:grid;grid-template-columns:1fr 1.1fr;gap:56px;align-items:center}
+@media (max-width:900px){.h-report{grid-template-columns:1fr}}
+.h-doc{position:relative;padding:28px;border-radius:20px;background:#fff;color:#1b2540;box-shadow:0 40px 80px -36px rgba(20,33,61,.35),0 0 0 1px rgba(20,33,61,.07)}
+.h-doc .glow{position:absolute;inset:-40px;z-index:-1;filter:blur(50px);opacity:.3;background:conic-gradient(from 90deg,#2f6fb5,#8b7cdc,#e07aa5,#2f6fb5);animation:spin 18s linear infinite;border-radius:40px}
+.h-doc .top{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #2f5f9e;padding-bottom:14px;margin-bottom:16px}
+.h-doc .kicker{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.16em;color:#4f6b9a;text-transform:uppercase}
+.h-doc h4{margin:4px 0 0;font-size:22px;color:#13203f}
+.h-badge{border:2px solid #d9822b;background:#fde7cf;color:#7a3e00;border-radius:10px;padding:6px 14px;text-align:center;font-weight:700;font-size:18px}
+.h-badge small{display:block;font-size:9px;letter-spacing:.14em;font-weight:600;color:#9a5a17}
+.h-row{display:grid;grid-template-columns:130px 1fr 60px;gap:12px;align-items:center;font-size:13px;margin:9px 0}
+.h-bar{height:8px;border-radius:6px;background:#e3e8f3;overflow:hidden}
+.h-bar i{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,#2f6fb5,#8b7cdc,#e07aa5);width:0;transition:width 1.4s cubic-bezier(.2,.8,.2,1)}
+.reveal.in .h-bar i{width:var(--w)}
+.h-doc .mono{font-family:"IBM Plex Mono",monospace;font-size:12px;color:#4f6b9a;text-align:right}
+.h-doc .acts{margin-top:16px;border-top:1px solid #e3e8f3;padding-top:12px;font-size:13px}
+.h-doc .acts div{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px dashed #e3e8f3}
+.h-doc .tag{font-family:"IBM Plex Mono",monospace;font-size:10px;padding:2px 8px;border-radius:99px;background:#e8eefb;color:#2f5f9e}
+.h-doc .floor{display:inline-block;margin-top:8px;font-size:11px;font-family:"IBM Plex Mono",monospace;background:#fff0f5;color:#a03d68;border:1px solid #e07aa5;border-radius:6px;padding:3px 8px}
+
+.h-guard{position:relative;overflow:hidden;border-radius:26px;border:1px solid var(--line);padding:64px 56px;background:rgba(255,255,255,.78);backdrop-filter:blur(8px);box-shadow:var(--shadow)}
+.h-guard .acme-ribbon{top:40%}
+.h-guard > *{position:relative;z-index:1}
+.h-guard ul{list-style:none;padding:0;margin:26px 0 0;display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.h-guard li{border-top:1px solid var(--line-strong);padding-top:14px;color:var(--ink-soft)}
+.h-guard li b{display:block;color:var(--ink);font-weight:500;margin-bottom:4px}
+@media (max-width:900px){.h-guard{padding:40px 24px}.h-guard ul{grid-template-columns:1fr}}
+
+.h-foot{border-top:1px solid var(--line);padding:40px 0 56px;color:var(--ink-mute);font-size:13px}
+.h-foot .row{display:flex;justify-content:space-between;align-items:center;gap:24px;flex-wrap:wrap}
+.h-foot img{width:34px;height:34px;object-fit:contain;vertical-align:middle;margin-right:12px}
+.h-foot a{color:var(--ink-soft);text-decoration:none;border-bottom:1px solid var(--line-strong)}
+</style>
+
+<section class="h-hero">
+  <div class="acme-flow"></div>
+  <div class="h-corner tl">IBM Use Case 2 · Multi-agent crisis management</div>
+  <div class="h-orb acme-orb-host"><canvas></canvas><div class="h-hint">move · click</div></div>
+  <div class="h-words"><span class="w1">Evidence</span><span class="w2">Risk</span><span class="w3">Response</span></div>
+  <div class="h-words ink" aria-hidden="true"><span class="w1">Evidence</span><span class="w2">Risk</span><span class="w3">Response</span></div>
+  <div class="h-corner bl">Drafts and recommends only</div>
+  <div class="h-corner br h-scroll">Scroll <i></i></div>
+</section>
+
+<section class="acme-section">
+  <div class="acme-wrap h-intro">
+    <div>
+      <div class="acme-eyebrow reveal">The system</div>
+      <h2 class="acme-h2 reveal d1">Crisis evidence in.<br><span class="acme-grad-text">A cited, versioned risk report out.</span></h2>
+    </div>
+    <div>
+      <p class="acme-lead reveal d2">Six specialised AI agents read the evidence your team uploads, weigh it against ACME's own records,
+        and produce a Crisis Management Report with the overall risk, its reasons, and a prioritised action plan.
+        Every new piece of information creates a new version, so you always see what changed and why.</p>
+      <div class="h-cta reveal d3">
+        <a class="acme-btn primary" data-nav="crisis-manager" href="crisis-manager" target="_self">Open the Crisis Manager <span class="arrow">→</span></a>
+        <a class="acme-btn" data-nav="workflow" href="workflow" target="_self">See the workflow <span class="arrow">→</span></a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="h-stats">
+  <div class="acme-ribbon" style="top:20%"></div>
+  <div class="acme-wrap acme-grid c4">
+    <div class="h-stat reveal"><b class="acme-grad-text" data-count="6">0</b><span>specialised AI agents</span></div>
+    <div class="h-stat reveal d1"><b data-count="4">0</b><span>risk levels, Low to Critical</span></div>
+    <div class="h-stat reveal d2"><b data-count="13">0</b><span>ACME source files cited by ID</span></div>
+    <div class="h-stat reveal d3"><b data-count="1">0</b><span>PDF report per version</span></div>
+  </div>
+</section>
+
+<section class="acme-section">
+  <div class="acme-wrap">
+    <div class="acme-eyebrow reveal">Why it holds up</div>
+    <h2 class="acme-h2 reveal d1" style="max-width:760px">Built to be checked, not just believed.</h2>
+    <div class="acme-grid c2" style="margin-top:36px">
+      <div class="acme-card h-pillar reveal"><div class="ic">01</div><h3 class="acme-h3">Evidence you can trust</h3>
+        <p>Every claim is rated confirmed, unconfirmed, disproved or misleading. A screenshot alone is never proof, and reposts are not counted as new reports.</p></div>
+      <div class="acme-card h-pillar reveal d1"><div class="ic">02</div><h3 class="acme-h3">Risk you can explain</h3>
+        <p>Agents score Severity × Likelihood per domain; code turns the scores into the level, with safety floors. How serious and how sure are shown separately.</p></div>
+      <div class="acme-card h-pillar reveal d2"><div class="ic">03</div><h3 class="acme-h3">Actions with owners</h3>
+        <p>Priorities P1 to P3, an owner from ACME's contact sheet, timing, at least two options for major decisions, and CEO or Legal approval where required.</p></div>
+      <div class="acme-card h-pillar reveal d3"><div class="ic">04</div><h3 class="acme-h3">A critic on every report</h3>
+        <p>A dedicated agent checks the others against twelve known traps in ACME's files and sends blocking problems back once before the report is written.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="acme-section" style="padding-top:40px">
+  <div class="acme-wrap h-report">
+    <div>
+      <div class="acme-eyebrow reveal">What you receive</div>
+      <h2 class="acme-h2 reveal d1">One report per version, the same structure every time.</h2>
+      <p class="acme-lead reveal d2">Header with risk and evidence confidence, evidence tables, risk and reasons, impacts, stakeholders,
+        the action plan, the outlook if actions succeed, and the changes since the previous version. Every statement links to its source.</p>
+      <p class="acme-muted reveal d3" style="font-size:13px;margin-top:18px">Example: scenario S1, version 1, from a live run of all agents (viral post about a PCX-100 charger).</p>
+    </div>
+    <div class="reveal d2" style="position:relative">
+      <div class="h-doc"><div class="glow"></div>
+        <div class="top">
+          <div><div class="kicker">ACME · Crisis Management Report</div><h4>CASE-005 · Version 1</h4></div>
+          <div class="h-badge"><small>RISK LEVEL</small>HIGH</div>
+        </div>
+        <div class="h-row"><span>Reputational</span><span class="h-bar"><i style="--w:56%"></i></span><span class="mono">3 × 3 = 9</span></div>
+        <div class="h-row"><span>Economic</span><span class="h-bar"><i style="--w:38%"></i></span><span class="mono">3 × 2 = 6</span></div>
+        <div class="h-row"><span>Legal / regulatory</span><span class="h-bar"><i style="--w:38%"></i></span><span class="mono">3 × 2 = 6</span></div>
+        <span class="floor">Floor F1 · credible smoke report on a product in market → at least High</span>
+        <div class="acts">
+          <div><span>Obtain the physical unit and run a Quality assessment</span><span class="tag">P1 · Quality</span></div>
+          <div><span>Private contact with the poster and safety triage</span><span class="tag">P1 · Customer Care</span></div>
+          <div><span>Legal review: hazard assessment and notification duty</span><span class="tag">P1 · Legal</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="acme-section" style="padding-top:20px">
+  <div class="acme-wrap">
+    <div class="h-guard reveal">
+      <div class="acme-ribbon"></div>
+      <div class="acme-eyebrow">Guardrail</div>
+      <h2 class="acme-h2" style="margin-bottom:0">It drafts and recommends. It never acts.</h2>
+      <ul>
+        <li><b>No public statements</b>Holding statements are drafts for your Communications and Legal teams.</li>
+        <li><b>No notifications</b>Whether to notify an authority is a recommendation for Legal to decide.</li>
+        <li><b>No recalls or holds</b>Stock decisions stay with Supply Chain, the COO and the CEO.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<footer class="h-foot">
+  <div class="acme-wrap row">
+    <div><img src="{{LOGO}}" alt="">ACME Crisis Manager · IBM Use Case 2 · 2026</div>
+    <div>Built by <a data-nav="team" href="team" target="_self">our team of five</a> · <a data-nav="how-to-use" href="how-to-use" target="_self">How to use</a></div>
+  </div>
+</footer>

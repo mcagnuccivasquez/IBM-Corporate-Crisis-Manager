@@ -1,0 +1,80 @@
+<div id="acme-intro" aria-hidden="true">
+  <div class="ai-stage">
+    <div class="ai-mark">
+      <svg class="ai-ring" viewBox="0 0 200 200">
+        <defs>
+          <linearGradient id="aiGrad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#2f6fb5"/><stop offset=".5" stop-color="#8b7cdc"/><stop offset="1" stop-color="#e07aa5"/>
+          </linearGradient>
+        </defs>
+        <circle cx="100" cy="100" r="92" fill="none" stroke="rgba(20,33,61,.08)" stroke-width="1"/>
+        <circle class="ai-arc" cx="100" cy="100" r="92" fill="none" stroke="url(#aiGrad)" stroke-width="1.6" stroke-linecap="round"/>
+      </svg>
+      <img class="ai-logo" src="{{LOGO}}" alt="">
+    </div>
+    <div class="ai-word">{{WORDMARK}}</div>
+    <div class="ai-meta">
+      <span class="ai-label">Initialising agents</span>
+      <span class="ai-bar"><i></i></span>
+      <span class="ai-count"><b>0</b>/6</span>
+    </div>
+  </div>
+  <div class="ai-skip">click to skip</div>
+</div>
+<style>
+#acme-intro{position:fixed;inset:0;z-index:2147482000;background:radial-gradient(circle at 50% 42%,#ffffff 0,#ffffff 38%,#fdf1f6 100%);display:grid;place-items:center;
+  font-family:"IBM Plex Sans",system-ui,sans-serif;color:#14213d;cursor:pointer;
+  transition:transform 1s cubic-bezier(.76,0,.24,1), opacity .4s .6s;}
+#acme-intro::after{content:"";position:absolute;left:0;right:0;bottom:-2px;height:3px;
+  background:linear-gradient(90deg,#2f6fb5,#8b7cdc,#e07aa5);transform-origin:left;transform:scaleX(0);transition:transform .9s cubic-bezier(.2,.8,.2,1)}
+#acme-intro.go::after{transform:scaleX(1)}
+#acme-intro.out{transform:translateY(-100%);opacity:0;pointer-events:none}
+#acme-intro.gone{display:none}
+.ai-stage{display:flex;flex-direction:column;align-items:center;gap:26px}
+.ai-mark{position:relative;width:220px;height:220px;display:grid;place-items:center}
+.ai-ring{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.ai-arc{stroke-dasharray:578;stroke-dashoffset:578;transition:stroke-dashoffset 1.9s cubic-bezier(.65,0,.35,1)}
+#acme-intro.go .ai-arc{stroke-dashoffset:0}
+.ai-logo{width:150px;height:150px;object-fit:contain;opacity:0;transform:scale(.72);filter:blur(14px);
+  transition:opacity 1s .15s, transform 1.4s .15s cubic-bezier(.2,.8,.2,1), filter 1.2s .15s;
+  filter:blur(14px) drop-shadow(0 0 0 rgba(242,167,195,0))}
+#acme-intro.go .ai-logo{opacity:1;transform:scale(1);filter:blur(0) drop-shadow(0 10px 40px rgba(47,111,181,.28))}
+.ai-word{font-size:clamp(20px,2.6vw,30px);font-weight:500;letter-spacing:.32em;text-transform:uppercase;white-space:nowrap;overflow:hidden}
+.ai-word span{display:inline-block;transform:translateY(110%);opacity:0;transition:transform .7s cubic-bezier(.2,.8,.2,1),opacity .7s}
+#acme-intro.go .ai-word span{transform:none;opacity:1}
+.ai-meta{display:flex;align-items:center;gap:14px;font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.16em;
+  text-transform:uppercase;color:#6b7891;opacity:0;transition:opacity .6s .5s}
+#acme-intro.go .ai-meta{opacity:1}
+.ai-bar{width:140px;height:1px;background:rgba(20,33,61,.10);position:relative;overflow:hidden}
+.ai-bar i{position:absolute;inset:0;background:linear-gradient(90deg,#2f6fb5,#e07aa5);transform-origin:left;transform:scaleX(0);transition:transform 2s .4s cubic-bezier(.65,0,.35,1)}
+#acme-intro.go .ai-bar i{transform:scaleX(1)}
+.ai-count b{color:#14213d;font-weight:500}
+.ai-skip{position:absolute;bottom:28px;right:32px;font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:#9aa5ba}
+</style>
+<script>
+(function () {
+  const el = document.getElementById("acme-intro");
+  if (!el) return;
+  let seen = false;
+  try { seen = sessionStorage.getItem("acmeIntro") === "1"; } catch (e) {}
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (seen || reduce || el.dataset.played) { el.classList.add("gone"); return; }
+  el.dataset.played = "1";
+  try { sessionStorage.setItem("acmeIntro", "1"); } catch (e) {}
+
+  const word = el.querySelector(".ai-word");
+  word.innerHTML = [...word.textContent].map((ch, i) =>
+    `<span style="transition-delay:${0.55 + i * 0.035}s">${ch === " " ? "&nbsp;" : ch}</span>`).join("");
+  const count = el.querySelector(".ai-count b");
+  let done = false;
+  const finish = () => {
+    if (done) return; done = true;
+    el.classList.add("out");
+    setTimeout(() => el.classList.add("gone"), 1100);
+  };
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add("go")));
+  for (let k = 1; k <= 6; k++) setTimeout(() => { count.textContent = k; }, 450 + k * 300);
+  setTimeout(finish, 2900);
+  el.addEventListener("click", finish);
+})();
+</script>

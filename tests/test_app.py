@@ -7,7 +7,8 @@ from streamlit.testing.v1 import AppTest
 
 from src import pipeline
 
-APP = str(Path(__file__).resolve().parent.parent / "src" / "app.py")
+APP = str(Path(__file__).resolve().parent.parent / "src" / "ui" / "crisis_manager.py")
+SITE = str(Path(__file__).resolve().parent.parent / "src" / "app.py")
 
 
 @pytest.fixture(autouse=True)
@@ -60,3 +61,52 @@ def test_switching_back_to_new_case():
     at.selectbox[0].set_value("➕ New case").run()
     assert not at.exception
     assert at.session_state.case_id is None and at.header[0].value == "New case"
+
+
+# ---------------------------------------------------------------------------
+# Website pages around the chat (src/app.py navigation)
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("page", ["home", "how_to", "workflow", "team"])
+def test_site_pages_render(page):
+    """Each custom page renders without an exception (HTML/JS is checked in the browser, not here)."""
+    def script(page_name: str) -> None:
+        from src.ui import pages
+        getattr(pages, page_name)()
+
+    at = AppTest.from_function(script, args=(page,), default_timeout=30).run()
+    assert not at.exception
+
+
+def test_site_entry_runs_and_shows_home():
+    at = AppTest.from_file(SITE, default_timeout=30).run()
+    assert not at.exception
+
+
+def test_team_page_lists_all_members_and_linkedin_placeholders():
+    from src.ui import pages
+
+    html = "".join(pages._member_card(m, i) for i, m in enumerate(pages.TEAM))
+    for name in ("Matteo", "Giacomo", "Junda", "Serdar", "Alibek"):
+        assert name in html
+    assert html.count("LinkedIn · coming soon") == sum(1 for m in pages.TEAM if not m["linkedin"])
+
+
+def test_scripts_survive_the_html_sanitiser():
+    """DOMPurify drops a <script> whose text has "<" + letter or "/"; theme armours every script."""
+    import re
+
+    from src.ui import theme
+
+    html = theme._armor_scripts('<div></div><script>for(let i=0;i<5;i++){}; const s = "<span>·</span>";</script>')
+    body = re.search(r"<script>(.*?)</script>", html, re.S).group(1)
+    assert not re.search(r"<[\w/!]", body)
+    assert "atob(" in body
+
+
+def test_svgs_survive_the_html_sanitiser():
+    """DOMPurify's HTML profile removes <svg>; theme stores each one in a data attribute and restores it."""
+    from src.ui import theme
+
+    html = theme._armor_scripts(theme._armor_svgs('<p>x</p><svg viewBox="0 0 1 1"><circle r="1"/></svg>'))
+    assert "<svg" not in html and 'data-svg="' in html and html.count("<script>") == 1

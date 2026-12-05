@@ -3,7 +3,7 @@
 _Last updated: 2026-12-04 · by: Matteo (dec04-reviews session)_
 _Last updated: 2026-11-25 16:10 · by: Alibek (a4-dedup-confirmed-candidates session)_
 
-**Final:** Wed 2 Dec 2026 (roadmap date; current submission status to confirm with the team, see open question 4)
+**Next deadline:** Final presentation · **Wed 9 Dec 2026** (moved from 2 Dec)
 
 ## Team
 **Matteo** (project lead / director) · **Giacomo** · **Alibek** · **Serdar** · **Junda**
@@ -12,7 +12,7 @@ _Last updated: 2026-11-25 16:10 · by: Alibek (a4-dedup-confirmed-candidates ses
 | Component | Spec | Owner | Status | Next step |
 |---|---|---|---|---|
 | Foundations (`contracts.py`, `llm.py`, `kb.py`, KB extraction) | A0 | **Matteo** | done (PR #1) | `llm.py`: retry a call once when the connection drops mid-stream (A3 timed out live on 24 Nov); share the cached KB across agents to cut cost |
-| A0 Orchestrator (`pipeline.py`, `app.py`, `diff.py`) + integration | A0 | **Matteo** | in progress | All agents run live (first full S1 v1 report on 24 Nov, CASE-005, $1.10 incl. one revise round). Next: multi-turn S1–S3 runs, close-out |
+| A0 Orchestrator (`pipeline.py`, `app.py`, `diff.py`, `src/ui/`) + integration | A0 | **Matteo** | in progress | All agents run live. App redesigned (white + sakura theme, intro, interactive orb; tabs Home · Crisis Manager · How to use · Workflow · Team). Next: LinkedIn links on Team page; multi-turn S1–S3 runs, close-out |
 | A1 Evidence Analyst | A1 | **Giacomo** | done (PR #8) | Follow-up PR still open: attachment paths → `Source.file`; register cited KB sources (`kb_source`); product/market codes ("PCX-100", "DE") |
 | A2a/b/c Impact assessors + `risk.py` | A2 | **Junda** | done (PR #6) + fix in review | `source_ids` check + prompt rule (no claim IDs) merged on `matteo/dec04-reviews`; D-017 economic Severity applied to `a2_economic.md`. Next: verify on a live S1 run (0 reference errors, economic S=2) |
 | A3 Action Planner | A3 | **Serdar** | done (PR #10, #13) | Live since 24 Nov. Next: shorter plans (≈ $0.29/turn, 10k output tokens), status updates across turns |
@@ -41,13 +41,12 @@ Status values: not started · in progress · in review (PR open) · done · bloc
 - [x] Playback 2 (24 Nov)
 - [ ] P2 full loop (v2+, A3, A4, close)
 - [ ] P3 scenarios S1–S3 pass, demo rehearsed
-- [ ] Final submission (2 Dec)
+- [ ] Final presentation (9 Dec)
 
 ## Open questions for the team
 1. Do the instructors expect **IBM watsonx Orchestrate** / Bob to be used? (affects D-007)
 2. LLM access: does each teammate have an Anthropic API key, or do we share one budget?
 3. Who owns the final demo script?
-4. Final submission (roadmap: 2 Dec): submitted from current `main`, or has the date moved?
 
 ## Recent sessions (newest first, keep 10)
 - 2026-12-04 · Matteo · reviews: Junda's A2 `source_ids` fix + Alibek's A4 dedup merged on `matteo/dec04-reviews`; A4 inline instructions aligned; D-017 economic Severity = cost band; 367 tests → `sessions/2026-12-04_matteo_dec04-reviews.md`
