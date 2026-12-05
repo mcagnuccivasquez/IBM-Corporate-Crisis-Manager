@@ -33,7 +33,7 @@ from pydantic import BaseModel, ValidationError
 from src.contracts import A3Output, Action, CaseState, Domain, Priority, Stakeholder, StakeholderType, TurnInput
 from src.kb import SOURCE_REGISTRY
 from src.llm import LLMError, LLMOutputError, call_structured, load_prompt
-from src.report.checks import find_banned_phrases, find_personal_data
+from src.report.checks import find_banned_phrases, find_handles_in_public_drafts, find_personal_data
 
 log = logging.getLogger(__name__)
 
@@ -46,6 +46,27 @@ LEGAL_DPO = "Sophie Laurent"
 _MAJOR = re.compile(r"\b(hold|recall\w*|withdraw\w*|replace\w*|refund\w*|statement|press|announc\w*|notif\w*)\b", re.I)
 _LARGE_REMEDY = re.compile(r"\b(recall\w*|withdraw\w*|replacement\s+program\w*|replace\s+(all|every)|large\s+remed\w*)\b", re.I)
 _NO_PRECEDENT = re.compile(r"\bno\s+(?:ACME\s+)?precedent\b|\bgeneral\s+knowledge\b", re.I)
+# Status state machine (session 6): forward moves only. The user may report a step done directly
+# (proposed -> completed, S1 turn 3); "verified" only after "completed"; dropped/verified are final.
+ALLOWED_TRANSITIONS: dict[str, set[str]] = {
+    "proposed": {"approved", "in_progress", "completed", "dropped"},
+    "approved": {"in_progress", "completed", "dropped"},
+    "in_progress": {"completed", "dropped"},
+    "completed": {"verified_effective", "verified_ineffective"},
+    "verified_effective": set(),
+    "verified_ineffective": set(),
+    "dropped": set(),
+}
+
+
+def transition_allowed(old: str, new: str) -> bool:
+    return new == old or new in ALLOWED_TRANSITIONS.get(old, set())
+
+
+_CONTAIN = re.compile(r"\b(hold|recall\w*|withdraw\w*|quarantin\w*|stop\s+(?:all\s+)?(?:shipments?|sales|deliver\w*))\b", re.I)
+_COMMUNICATE = re.compile(r"\b(statement|reply|respond\w*|post|press|notice|announc\w*|acknowledg\w*|clarification)\b", re.I)
+_PUBLIC = re.compile(r"\b(public|social|press|media|statement|announc\w*|post)\b", re.I)
+_P1_TIMING = re.compile(r"\b(now|immediate\w*|today|hours?|24\s*h|within\s+24|asap)\b", re.I)
 _LEGAL = re.compile(r"\b(injur\w*|authorit\w*|regulator\w*|notif\w*|personal\s+data|GDPR|breach)\b", re.I)
 
 
@@ -113,6 +134,7 @@ class A3Plan(BaseModel):
     changes: list[ActionChange]
     stakeholders: list[PlanStakeholder]
     no_action_reasons: list[str]
+    no_change_reason: str  # session 6: "" when the plan changes; else why this turn needs no change
 
 
 _TEXT_FIELDS = ("title", "what_it_does", "owner", "approver", "timing", "expected_effect")
@@ -190,6 +212,15 @@ def assemble(plan: A3Plan, state: CaseState) -> tuple[list[Action], list[str]]:
             data["status"] = ch.new_status
             data["status_history"] = data["status_history"] + [
                 {"version": v, "from": old.status, "to": ch.new_status, "reason": ch.reason}]
+        else:
+            # Session 6: a revision without a status change keeps its reason in the history too
+            # (same status in and out), so every change between versions has a reason.
+            before = old.model_dump(mode="json")
+            revised = [k for k in (*_TEXT_FIELDS, *_LIST_FIELDS, "priority", "result_evidence_source_ids") if data[k] != before[k]]
+            if revised:
+                data["status_history"] = data["status_history"] + [
+                    {"version": v, "from": old.status, "to": old.status,
+                     "reason": f"Revised ({', '.join(revised)}): {ch.reason}"}]
         try:
             actions.append(Action.model_validate(data))
         except ValidationError as e:
@@ -217,6 +248,55 @@ def _texts(actions: list[Action], stakeholders: list[PlanStakeholder]) -> dict[s
 
 def _norm(title: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", title.lower()).strip()
+
+
+_STOP = {"the", "a", "an", "and", "or", "of", "on", "in", "to", "for", "with", "at", "by", "from", "about",
+         "into", "its", "their", "all", "any", "new", "up"}
+
+
+def _title_words(title: str) -> set[str]:
+    """Significant words of a title; codes like 'pcx-2609-b' stay one word, so batch A and B differ."""
+    return {w for w in re.split(r"[^a-z0-9-]+", title.lower()) if w.strip("-") and w not in _STOP}
+
+
+def _near_duplicate(new_title: str, existing: list[Action]) -> Action | None:
+    """Session 5 (Matteo): the user reports progress in plain words; A3 must update the existing
+    action instead of adding a copy. A new title whose significant words are (almost) all in an
+    existing live action's title counts as a duplicate."""
+    new = _title_words(new_title)
+    for a in existing:
+        old = _title_words(a.title)
+        common = new & old
+        if len(common) >= 3 and len(common) / min(len(new), len(old)) >= 0.75:
+            return a
+    return None
+
+
+def _this_turn_sources(state: CaseState) -> set[str]:
+    """Evidence A1 registered for this turn's message (A3 runs after A1), not KB files."""
+    return {s.source_id for s in state.sources
+            if s.added_in_version == state.version and s.source_id not in SOURCE_REGISTRY}
+
+
+_PROGRESS = re.compile(r"\b(done|completed?|finished|is live|went live|published|contacted|approved|in place|"
+                       r"held|holding|implemented|carried out|retrieved|tested|sent|briefed|signed off)\b", re.I)
+
+
+def _substantive(a: Action, state: CaseState) -> bool:
+    """New, or changed in more than the focus flag."""
+    old = state.action(a.action_id)
+    if old is None:
+        return True
+    keep = lambda x: {k: v for k, v in x.model_dump(mode="json").items() if k != "focus_related"}
+    return keep(a) != keep(old)
+
+
+def _category(source_id: str, state: CaseState) -> str | None:
+    s = next((x for x in state.sources if x.source_id == source_id), None)
+    if s is not None:
+        return s.category
+    kb = SOURCE_REGISTRY.get(source_id)
+    return kb.category if kb else None
 
 
 def _is_staff(person: str | None) -> bool:
@@ -259,12 +339,43 @@ def hard_problems(plan: A3Plan, state: CaseState, actions: list[Action], assembl
         if bad_result:
             problems.append(f"{a.action_id}: result_evidence_source_ids must be registered evidence about this "
                             f"incident (not KB files); not valid: {', '.join(bad_result)}")
-    # Duplicates (e.g. on an A4 revise run, the first run's actions are already in the register)
+    # Duplicates (e.g. on an A4 revise run, the first run's actions are already in the register;
+    # session 5: in later turns the user reports progress on existing actions in plain words)
     existing_titles = {_norm(a.title): a.action_id for a in state.actions}
+    live_existing = [a for a in state.actions if a.status != "dropped"]
     for a in actions:
-        if state.action(a.action_id) is None and _norm(a.title) in existing_titles:
+        if state.action(a.action_id) is not None:
+            continue
+        if _norm(a.title) in existing_titles:
             problems.append(f"new action '{a.title}' is already in the register as {existing_titles[_norm(a.title)]}; "
                             "put the update in `changes` instead")
+        elif (dup := _near_duplicate(a.title, live_existing)) is not None:
+            problems.append(f"new action '{a.title}' looks like {dup.action_id} ('{dup.title}'); if it is the same "
+                            f"action, update {dup.action_id} in `changes` instead of adding a copy")
+    # Session 5 (Matteo): every status change cites the evidence of this turn, and
+    # "verified" only follows "completed" from an earlier version (else A4 flags M5, F4 drops risk).
+    this_turn = _this_turn_sources(state)
+    for a in actions:
+        if not _status_changed(a, state):
+            continue
+        old = state.action(a.action_id)
+        if a.status not in ("proposed", "dropped"):  # evidence for forward moves
+            cited = set(a.result_evidence_source_ids)
+            if this_turn and not cited & this_turn:
+                problems.append(f"{a.action_id}: status changed to '{a.status}': cite this turn's evidence in "
+                                f"result_evidence_source_ids ({', '.join(sorted(this_turn))})")
+            elif not this_turn and not cited:
+                problems.append(f"{a.action_id}: status changed to '{a.status}': cite the evidence (a registered "
+                                "source about this incident) in result_evidence_source_ids")
+        # state machine for every status change, including backward moves to proposed/dropped
+        if old is not None and a.status not in ("verified_effective", "verified_ineffective") \
+                and not transition_allowed(old.status, a.status):
+            problems.append(f"{a.action_id}: status '{old.status}' -> '{a.status}' is not allowed "
+                            f"(from '{old.status}': {', '.join(sorted(ALLOWED_TRANSITIONS[old.status])) or 'final status'})")
+        if a.status in ("verified_effective", "verified_ineffective") and (old is None or old.status != "completed"):
+            problems.append(f"{a.action_id}: '{a.status}' only after the action was 'completed' in an earlier "
+                            f"version and the user reports its result over time (now '{old.status if old else 'new'}'); "
+                            "use 'completed' for an action just reported done")
     for s in plan.stakeholders:
         if s.acme_contact.strip() and not _is_staff(s.acme_contact):
             problems.append(f"stakeholder '{s.name}': acme_contact '{s.acme_contact}' is not on the ACME contact sheet (KB-02)")
@@ -278,6 +389,14 @@ def hard_problems(plan: A3Plan, state: CaseState, actions: list[Action], assembl
     texts = _texts(actions, plan.stakeholders)
     problems += find_banned_phrases(texts, data)
     problems += find_personal_data(texts)
+    problems += find_handles_in_public_drafts(texts)  # D-016
+    # Session 6 (S3 trap, R18): no hold/recall when no claim about the current incident stands
+    # (all disproved or misleading, e.g. an old post re-shared as new).
+    if state.claims and not any(c.status in ("confirmed", "unconfirmed") for c in state.claims):
+        for a in actions:
+            if state.action(a.action_id) is None and _CONTAIN.search(a.title):
+                problems.append(f"{a.action_id}: containment ('{a.title}') without current evidence: every claim is "
+                                "disproved or misleading; propose a factual clarification instead (no hold or recall)")
     return problems
 
 
@@ -291,10 +410,18 @@ def soft_problems(plan: A3Plan, state: CaseState, actions: list[Action]) -> list
         if not block:
             continue
         high = (block.score or 0) >= 8 or any(f != "F4" for f in block.floor_triggers)
+        medium = high or (block.score or 0) >= 4
         explained = any(domain.split("_")[0] in r.lower() for r in plan.no_action_reasons)
-        if high and not explained and not any(domain in a.domains for a in live):
+        covering = [a for a in live if domain in a.domains]
+        if high and not explained and not covering:
             warnings.append(f"{domain} impact is High/Critical but no action covers it and no 'no action, because' was given")
+        elif high and not explained and not any(a.priority == "P1" for a in covering):
+            warnings.append(f"{domain} impact is High/Critical but no P1 action covers it")
+        elif medium and not explained and not covering:
+            warnings.append(f"{domain} impact is Medium but no action covers it and no 'no action, because' was given")
     for a in actions:
+        if not _substantive(a, state):
+            continue  # only focus_related changed: don't re-criticise the old content
         # Spec rule 3 (session 3): grounded in a precedent/policy, or labelled as having none.
         if not a.basis_source_ids and not _NO_PRECEDENT.search(a.what_it_does):
             warnings.append(f"{a.action_id}: no basis_source_ids and not labelled 'no precedent' / 'general knowledge'")
@@ -313,6 +440,27 @@ def soft_problems(plan: A3Plan, state: CaseState, actions: list[Action]) -> list
             warnings.append(f"{a.action_id}: recall/withdrawal/large remedy should have {CEO} (CEO) as approver (KB-12)")
         if _LEGAL.search(text) and LEGAL_DPO not in people:
             warnings.append(f"{a.action_id}: injury/authority/personal-data action should involve {LEGAL_DPO} (Legal/DPO)")
+        # Session 6 (spec rules 3, 5, 6, 9)
+        cats = [_category(i, state) for i in a.basis_source_ids]
+        if a.priority == "P1" and cats and all(c == "informal_note" for c in cats) \
+                and not re.search(r"\b(investigat\w*|check|verify|test|review)\b", a.title, re.I):
+            warnings.append(f"{a.action_id}: P1 action based only on an informal note (KB-10 is not approved policy)")
+        if _COMMUNICATE.search(text) and "DRAFT" not in a.what_it_does:
+            warnings.append(f"{a.action_id}: communication action without a 'DRAFT – requires approval by …' text")
+        if _COMMUNICATE.search(text) and _PUBLIC.search(f"{a.title} {a.what_it_does}") and "Elena Rossi" not in (a.approver or ""):
+            warnings.append(f"{a.action_id}: public/media statement should have Elena Rossi (COO) as approver (KB-02, KB-10)")
+        if a.priority == "P1" and a.status in ("proposed", "approved") and not _P1_TIMING.search(a.timing):
+            warnings.append(f"{a.action_id}: P1 means now / within 24h, but timing is '{a.timing}'")
+    if state.version <= 1 and not plan.stakeholders and not state.stakeholders:
+        warnings.append("no stakeholder map in the first version")
+    # Session 5 (Matteo): a short first plan (v1 had 13 actions, ~10,700 output tokens, timed out once).
+    if len(plan.new_actions) > 7:
+        warnings.append(f"{len(plan.new_actions)} new actions in one turn; aim for the 5-7 that matter now "
+                        "(later turns can add more)")
+    t = state.turn_input
+    if t and _PROGRESS.search(t.user_text or "") and state.actions and not any(_status_changed(a, state) for a in actions):
+        warnings.append("the user's message reports progress, but no action status changed; check the register "
+                        "for the matching action")
     for r in plan.no_action_reasons:
         warnings.append(f"no action: {r}")
     return [w + " (automatic check; please review)" if not w.startswith("no action:") else w for w in warnings]
@@ -333,6 +481,8 @@ def _user_message(state: CaseState, turn: TurnInput | None) -> str:
         "stakeholders": s.get("stakeholders"),
         "open_questions": s.get("open_questions"),
         "qa_issues_for_A3": [i for i in (s.get("qa") or {}).get("issues", []) if i.get("target") == "A3" and not i.get("resolved")],
+        # session 5: what to cite in result_evidence_source_ids for a status change this turn
+        "sources_registered_this_turn": sorted(_this_turn_sources(state)),
     }
     return ("Case data for the action plan (JSON). Changes and new actions are for version "
             f"{s['version']}.\n\n" + json.dumps(payload, ensure_ascii=False, sort_keys=True, indent=1))
@@ -356,13 +506,52 @@ def plan_actions(state: CaseState, turn: TurnInput | None = None, *, client=None
 
     actions, assembly = assemble(plan, state)
     warnings = hard_problems(plan, state, actions, assembly, turn) + soft_problems(plan, state, actions)
+    actions, fixed = finalize(actions, state)
+    warnings += fixed
+    if not actions:
+        warnings.append(f"no change: {plan.no_change_reason.strip()}" if plan.no_change_reason.strip()
+                        else "no action changed in this version and no reason was given (no_change_reason)")
     return A3Output(actions=actions, stakeholders=contract_stakeholders(plan)), warnings
 
 
+def finalize(actions: list[Action], state: CaseState) -> tuple[list[Action], list[str]]:
+    """Last line of defence after the one retry (session 6): never let an illegal status move or a
+    reference to a source that doesn't exist reach the case. Reverts / removes, and says so."""
+    registered = {s.source_id for s in state.sources}
+    kept, notes = [], []
+    for a in actions:
+        old = state.action(a.action_id)
+        if old is not None and a.status != old.status and (
+                not transition_allowed(old.status, a.status)
+                or (a.status.startswith("verified") and old.status != "completed")):
+            notes.append(f"{a.action_id}: status change '{old.status}' -> '{a.status}' not applied (not allowed)")
+            continue  # the previous version of the action stays
+        data = a.model_dump(mode="json")
+        bad_basis = [i for i in data["basis_source_ids"] if i not in registered and i not in SOURCE_REGISTRY]
+        bad_result = [i for i in data["result_evidence_source_ids"] if i not in registered or i in SOURCE_REGISTRY]
+        if bad_basis or bad_result:
+            data["basis_source_ids"] = [i for i in data["basis_source_ids"] if i not in bad_basis]
+            data["result_evidence_source_ids"] = [i for i in data["result_evidence_source_ids"] if i not in bad_result]
+            notes.append(f"{a.action_id}: removed unknown source IDs {', '.join(bad_basis + bad_result)}")
+            try:
+                a = Action.model_validate(data)
+            except ValidationError as e:
+                notes.append(f"{a.action_id}: change not applied after removing unknown sources ({_short(e)})")
+                continue
+        kept.append(a)
+    return kept, notes
+
+
 def run(state: CaseState, turn: TurnInput | None = None, *, client=None) -> A3Output:
-    """Pipeline entry point. API errors (LLMError) go up to the pipeline, like A1/A2.
-    Warnings go into A3Output.warnings (D-015); A0 shows them as non-blocking QA notes."""
-    out, warnings = plan_actions(state, turn, client=client)
+    """Pipeline entry point. Warnings go into A3Output.warnings (D-015); A0 shows them as
+    non-blocking QA notes. Session 6: if the AI call fails (timeout, API error, invalid twice),
+    A3 keeps the previous plan unchanged and says so, instead of failing the whole version."""
+    try:
+        out, warnings = plan_actions(state, turn, client=client)
+    except LLMError as e:
+        log.error("A3 %s: %s", state.case_id, e)
+        return A3Output(actions=[], stakeholders=[], warnings=[
+            f"A3 failed ({e}); the previous action plan is kept unchanged in this version"])
     for w in warnings:
         log.warning("A3 %s: %s", state.case_id, w)
     out.warnings = warnings

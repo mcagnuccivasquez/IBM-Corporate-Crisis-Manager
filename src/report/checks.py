@@ -4,7 +4,8 @@ renderer (safety net on other agents' texts, warnings only).
 Two kinds of check (agreed with Serdar, 2026-11-21):
 - HARD (reliable): invented numbers (digits or words), IDs that the case data never
   mentions, banned phrases from ACME's own files (KB-03, KB-04, KB-09, KB-10), personal data
-  (emails, @handles, phones, "R. Dubois" / "Mr X" style names), and (since session 4,
+  (emails, phones, "R. Dubois" / "Mr X" style names; @handles only inside public DRAFT wording,
+  D-016), and (since session 4,
   Matteo's live run) "confirmed" said about a claim that is not confirmed. On the A5
   narrative they trigger the one retry in llm.call_structured; what is left becomes a warning.
 - SOFT (heuristics, may misfire): a risk level that is not in the data, wording that may
@@ -249,15 +250,34 @@ def _is_customer_name(surname: str) -> bool:
 
 
 def find_personal_data(texts: dict) -> list[str]:
-    """Emails (except ACME's own @acme.example), @handles, phone numbers and names written as
-    'R. Dubois' or 'Mr Dubois' (ACME staff from KB-02 excepted). Full names are NOT detected."""
+    """Emails (except ACME's own @acme.example), phone numbers and names written as 'R. Dubois'
+    or 'Mr Dubois' (ACME staff from KB-02 excepted). Full names are NOT detected.
+    D-016: a poster's public @handle may appear in the internal report, so handles are NOT
+    flagged here; use find_handles_in_public_drafts() for public-facing wording."""
     problems = []
     for where, text in _texts(texts):
         found = [m.group(0) for m in _EMAIL.finditer(text) if not m.group(0).lower().endswith("@acme.example")]
-        found += [m.group(0) for rx in (_HANDLE, _PHONE) for m in rx.finditer(text)]
+        found += [m.group(0) for m in _PHONE.finditer(text)]
         found += [m.group(0) for rx in (_TITLE_NAME, _INITIAL_NAME) for m in rx.finditer(text) if _is_customer_name(m.group(1))]
         if found:
             problems.append(f"{where}: possible personal data: {', '.join(dict.fromkeys(found))}")
+    return problems
+
+
+_DRAFT = re.compile(r"\bDRAFT\b")
+
+
+def find_handles_in_public_drafts(texts: dict) -> list[str]:
+    """D-016: a social handle must never appear in public-facing wording. Public drafts are the
+    texts marked "DRAFT" (A3 spec rule 9); only the part from "DRAFT" on is checked."""
+    problems = []
+    for where, text in _texts(texts):
+        m = _DRAFT.search(text)
+        if not m:
+            continue
+        handles = list(dict.fromkeys(h.group(0) for h in _HANDLE.finditer(text[m.start():])))
+        if handles:
+            problems.append(f"{where}: social handle in a public draft (D-016): {', '.join(handles)}")
     return problems
 
 
@@ -340,6 +360,19 @@ def hard_problems(narrative: dict, state: dict) -> list[str]:
     problems += find_personal_data(narrative)
     # session 4 (Matteo, live run): moved from soft to hard so the one retry can fix it
     problems += find_overstated_claims(narrative, state)
+    problems += find_missing_sections(narrative, state)
+    return problems
+
+
+def find_missing_sections(narrative: dict, state: dict) -> list[str]:
+    """Session 5 (Matteo, multi-turn S1): from version 2 the report must say what changed and why;
+    a closed case needs its close-out summary."""
+    problems = []
+    if (state.get("version") or 1) > 1 and not (narrative.get("changes_summary") or "").strip():
+        problems.append(f"changes_summary is missing: version {state.get('version')} must say what changed since "
+                        "the previous version and why, with the previous and current risk level")
+    if state.get("status") == "closed" and not (narrative.get("closure_summary") or "").strip():
+        problems.append("closure_summary is missing: the case is closed (remaining risk, open actions, conditions for reopening)")
     return problems
 
 
@@ -378,4 +411,5 @@ def check_other_agents(state: dict) -> list[str]:
     """Safety net (warnings only): banned phrases, personal data and blame wording in the
     texts other agents wrote. A5 never changes those texts; checking them is A4's job."""
     texts = other_agent_texts(state)
-    return find_banned_phrases(texts, state) + find_personal_data(texts) + find_blame(texts)
+    return (find_banned_phrases(texts, state) + find_personal_data(texts)
+            + find_handles_in_public_drafts(texts) + find_blame(texts))
