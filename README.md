@@ -15,3 +15,12 @@ pytest                        # no API key needed
 python -m src.pipeline --stubs --text "Customers report hot PCX-100 chargers"   # full flow on stubs
 streamlit run src/app.py      # web app: Home · Crisis Manager (chat) · How to use · Workflow · Team
 ```
+
+## Deploy (Railway)
+The repo builds as a Docker image (`Dockerfile`, `railway.json`; decision D-018). In Railway:
+1. **New project → Deploy from GitHub repo** → this repo. Railway builds the `Dockerfile` automatically (first build ≈ 5 min: it installs Chromium for the PDF report).
+2. **Variables:** `ANTHROPIC_API_KEY` (required). Optional: `ACME_MODEL`, `ACME_MODEL_LIGHT`, `ACME_STUB_AGENTS`. Don't set `PORT`: Railway does.
+3. **Volume:** add one and mount it at **`/data`**. Cases, uploads and PDFs are kept in `/data/cases`; without a volume they are lost on every redeploy.
+4. **Settings → Networking → Generate Domain** to get the public URL.
+
+The deployed app has **no login**: anyone with the URL can start report turns on your API key (≈ $1 each). Set a monthly **spend limit** on that key in the Anthropic Console, and share the URL only with the team.
