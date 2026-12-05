@@ -1,7 +1,6 @@
 # STATUS — current state of the project
 
-_Last updated: 2026-12-04 · by: Matteo (dec04-reviews session)_
-_Last updated: 2026-11-25 16:10 · by: Alibek (a4-dedup-confirmed-candidates session)_
+_Last updated: 2026-12-05 · by: Matteo (dec04-reviews session)_
 
 **Next deadline:** Final presentation · **Wed 9 Dec 2026** (moved from 2 Dec)
 
@@ -49,7 +48,7 @@ Status values: not started · in progress · in review (PR open) · done · bloc
 3. Who owns the final demo script?
 
 ## Recent sessions (newest first, keep 10)
-- 2026-12-04 · Matteo · reviews: Junda's A2 `source_ids` fix + Alibek's A4 dedup merged on `matteo/dec04-reviews`; A4 inline instructions aligned; D-017 economic Severity = cost band; 367 tests → `sessions/2026-12-04_matteo_dec04-reviews.md`
+- 2026-12-05 · Matteo · reviews + redesign: A2 `source_ids` fix and A4 dedup merged (PR #17), D-017 economic Severity, final moved to 9 Dec, app redesign (white + sakura theme, intro, orb, How to use / Workflow / Team pages, PR #18); S1 v1→v4 fixes requested from Serdar + Giacomo → `sessions/2026-12-04_matteo_dec04-reviews.md`
 - 2026-11-25 · Alibek · A4 dedup of confirmed pre-pass candidates: prompt fix, merge by (target, item_id), INT-4 test → `sessions/2026-11-25_Alibek_a4-dedup-confirmed-candidates.md`
 - 2026-11-24 · Serdar · demo fixes: A3 live-API schema fix + guard test, v1 badge, "confirmed" check hard, checks.py merge damage repaired; 342 tests → `sessions/2026-11-24_serdar_demo-fixes.md`
 - 2026-11-24 · Alibek · A4 pre-pass non-blocking: pre-pass hits→non-blocking, false-alarm prompt, docstring fix, basis_source_ids fix, dedup instruction, ACT-001 scenario rename → `sessions/2026-11-24_Alibek_a4-prepass-nonblocking.md`
