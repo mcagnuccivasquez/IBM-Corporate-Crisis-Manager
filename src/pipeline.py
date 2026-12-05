@@ -285,7 +285,12 @@ def _history_kept(old_hist: list, new_hist: list) -> bool:
 
 
 def merge_a1(state: CaseState, out: A1Output, issues: list[QAIssue]) -> None:
-    state.sources = _merge_by_id(state.sources, out.sources, "source_id")
+    # added_in_version is set here, not trusted to A1 (A3 uses it to find this turn's evidence):
+    # new source -> this version; existing source -> keeps the version it was first added in.
+    first_added = {s.source_id: s.added_in_version for s in state.sources}
+    stamped = [s.model_copy(update={"added_in_version": first_added.get(s.source_id, state.version)})
+               for s in out.sources]
+    state.sources = _merge_by_id(state.sources, stamped, "source_id")
     accepted = []
     for c in out.claims:
         old = state.claim(c.claim_id)

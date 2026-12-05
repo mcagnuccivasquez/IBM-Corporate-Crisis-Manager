@@ -87,6 +87,23 @@ def test_history_rewrite_is_rejected_by_merge_rule():
     assert any(i.item_id == "C-002" and "Merge rule" in i.problem for i in r.state.qa.issues)
 
 
+def test_merge_sets_added_in_version_not_a1():
+    """A3 finds this turn's evidence by added_in_version, so A0 sets it: new = this version, old = unchanged."""
+    v1 = pipeline.run_turn(TEXT_V1, agents=agents()).state
+    first_added = {s.source_id: s.added_in_version for s in v1.sources}
+
+    def a1_wrong_versions(state, turn):
+        old = state.sources[0].model_copy(update={"added_in_version": 2})  # model "re-adds" an old source
+        new = {"source_id": "U-09", "title": "Lab report", "origin": "user_upload", "category": "company_record",
+               "time_relevance": "current", "added_in_version": 1}  # model writes the wrong version
+        return A1Output.model_validate({"sources": [old.model_dump(), new]})
+
+    s = pipeline.run_turn("lab report attached", case_id="CASE-001", agents=agents(a1=a1_wrong_versions)).state
+    got = {x.source_id: x.added_in_version for x in s.sources}
+    assert got["U-09"] == 2
+    assert {k: got[k] for k in first_added} == first_added
+
+
 def test_a3_warnings_become_non_blocking_qa_issues():
     """D-015: A3Output.warnings -> QAIssue(target="A3", blocking=False) in the state."""
     def a3_warn(state, turn):
