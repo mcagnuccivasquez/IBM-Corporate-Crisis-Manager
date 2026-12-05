@@ -10,6 +10,8 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .claude/
-tests/
+# tests are not shipped, except the stub agents' fixture answers (src/agents/stubs.py reads them)
+tests/*
+!tests/fixtures/
 docs/
 sessions/
