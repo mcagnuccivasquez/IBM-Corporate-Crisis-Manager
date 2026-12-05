@@ -10,5 +10,14 @@ port = 8501
 gatherUsageStats = false
 
 [theme]
-# Blue accent instead of Streamlit's default red: in a crisis tool, red reads as an error.
-primaryColor = "#2563eb"
+# White base, the logo's blue as accent, navy text (src/ui/assets/site.css adds the rest).
+# Blue, not Streamlit's default red: in a crisis tool, red reads as an error.
+base = "light"
+primaryColor = "#2f6fb5"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f4f6fb"
+textColor = "#14213d"
+
+[client]
+# Hide the developer toolbar items (Deploy, Rerun…) in the presented app.
+toolbarMode = "minimal"

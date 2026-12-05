@@ -1,0 +1,126 @@
+<div id="acme-sakura" aria-hidden="true"><canvas class="sk-tree"></canvas><canvas class="sk-petals"></canvas></div>
+<script>
+/* Sakura background: a procedurally drawn cherry tree (bottom-left) and branch (top-right),
+   with petals falling across the page. Behind all content; petals drift away from the cursor.
+   One instance per browser tab; redrawn on resize; static when reduced motion is on. */
+(function () {
+  const W = window;
+  const host = document.getElementById("acme-sakura");
+  if (!host) return;
+  if (W.__acmeSakura && document.body.contains(W.__acmeSakura.host)) {
+    if (W.__acmeSakura.host !== host) host.remove();   // keep the running one
+    return;
+  }
+  if (W.__acmeSakura) W.__acmeSakura.stop = true;      // old one was detached: replace it
+  const state = W.__acmeSakura = { host, stop: false };
+  const reduce = W.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const treeC = host.querySelector(".sk-tree"), petC = host.querySelector(".sk-petals");
+  const tg = treeC.getContext("2d"), pg = petC.getContext("2d");
+  const BLOSSOM = ["#f9d3e1", "#f5b5cd", "#f09dbd", "#fbe4ec", "#ec8fb4"];
+  let w = 0, h = 0, dpr = 1, canopy = [];
+
+  const rng = (seed) => () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+
+  function flower(g, x, y, r, color, rot) {
+    g.save(); g.translate(x, y); g.rotate(rot); g.fillStyle = color;
+    for (let i = 0; i !== 5; i++) {
+      g.rotate(Math.PI * 2 / 5);
+      g.beginPath(); g.moveTo(0, 0);
+      g.bezierCurveTo(r * 0.55, -r * 0.35, r * 0.75, -r * 1.05, 0.12 * r, -r * 1.12);
+      g.lineTo(0, -r * 0.92); g.lineTo(-0.12 * r, -r * 1.12);
+      g.bezierCurveTo(-r * 0.75, -r * 1.05, -r * 0.55, -r * 0.35, 0, 0); g.fill();
+    }
+    g.fillStyle = "rgba(214, 92, 140, .75)"; g.beginPath(); g.arc(0, 0, r * 0.22, 0, Math.PI * 2); g.fill();
+    g.restore();
+  }
+
+  function drawTree() {
+    tg.setTransform(dpr, 0, 0, dpr, 0, 0); tg.clearRect(0, 0, w, h);
+    canopy = [];
+    const scale = Math.min(1, Math.max(0.55, h / 1000));
+    const branch = (r, x, y, len, ang, wid, depth, maxDepth, blossomFrom) => {
+      const bend = (r() - 0.5) * 0.5;
+      const x2 = x + Math.cos(ang) * len, y2 = y + Math.sin(ang) * len;
+      const cx = x + Math.cos(ang + bend) * len * 0.55, cy = y + Math.sin(ang + bend) * len * 0.55;
+      const grad = tg.createLinearGradient(x, y, x2, y2);
+      grad.addColorStop(0, "rgba(92, 64, 82, .85)"); grad.addColorStop(1, "rgba(124, 92, 110, .75)");
+      tg.strokeStyle = grad; tg.lineWidth = wid; tg.lineCap = "round";
+      tg.beginPath(); tg.moveTo(x, y); tg.quadraticCurveTo(cx, cy, x2, y2); tg.stroke();
+      if (depth >= blossomFrom) {
+        const n = 2 + Math.floor(r() * 3);
+        for (let i = 0; i !== n; i++) {
+          const t = r(), bx = x + (x2 - x) * t + (r() - 0.5) * 26 * scale, by = y + (y2 - y) * t + (r() - 0.5) * 26 * scale;
+          const glow = tg.createRadialGradient(bx, by, 0, bx, by, 18 * scale);
+          glow.addColorStop(0, "rgba(246, 180, 205, .22)"); glow.addColorStop(1, "rgba(246, 180, 205, 0)");
+          tg.fillStyle = glow; tg.beginPath(); tg.arc(bx, by, 18 * scale, 0, Math.PI * 2); tg.fill();
+          flower(tg, bx, by, (3.5 + r() * 4) * scale, BLOSSOM[Math.floor(r() * BLOSSOM.length)], r() * 6.3);
+          canopy.push([bx, by]);
+        }
+      }
+      if (depth === maxDepth) return;
+      const kids = depth < 2 ? 2 : 2 + (r() > 0.55 ? 1 : 0);
+      for (let k = 0; k !== kids; k++) {
+        const spread = 0.28 + r() * 0.42, dir = kids === 2 ? (k ? 1 : -1) : k - 1;
+        branch(r, x2, y2, len * (0.7 + r() * 0.12), ang + dir * spread + (r() - 0.5) * 0.2, Math.max(1, wid * 0.66), depth + 1, maxDepth, blossomFrom);
+      }
+    };
+    // main tree rising from the bottom-left corner
+    branch(rng(7), 34, h + 12, 135 * scale, -Math.PI / 2 - 0.1, 20 * scale, 0, 7, 4);
+    // branch reaching in from the top-right corner
+    branch(rng(23), w + 14, h * 0.05, 115 * scale, Math.PI * 0.88, 13 * scale, 1, 6, 3);
+  }
+
+  // ---- petals --------------------------------------------------------------------
+  const petals = [];
+  const newPetal = (anywhere) => {
+    const fromTree = canopy.length && Math.random() > 0.45;
+    const src = fromTree ? canopy[Math.floor(Math.random() * canopy.length)] : [Math.random() * w, -20];
+    return { x: src[0], y: anywhere ? Math.random() * h : src[1], s: 5 + Math.random() * 6, vy: 0.35 + Math.random() * 0.75,
+      vx: 0.15 + Math.random() * 0.45, sway: 0.6 + Math.random() * 1.4, ph: Math.random() * 6.3, rot: Math.random() * 6.3,
+      vr: (Math.random() - 0.5) * 0.04, flip: Math.random() * 6.3, vf: 0.02 + Math.random() * 0.04, push: [0, 0],
+      color: BLOSSOM[Math.floor(Math.random() * BLOSSOM.length)] };
+  };
+  function drawPetal(p) {
+    const s = p.s;
+    pg.save(); pg.translate(p.x, p.y); pg.rotate(p.rot); pg.scale(1, Math.max(0.15, Math.abs(Math.cos(p.flip))));
+    pg.fillStyle = p.color; pg.globalAlpha = 0.9;
+    pg.beginPath(); pg.moveTo(0, s);
+    pg.bezierCurveTo(s * 0.9, s * 0.4, s * 0.75, -s * 0.7, s * 0.16, -s);
+    pg.lineTo(0, -s * 0.78); pg.lineTo(-s * 0.16, -s);
+    pg.bezierCurveTo(-s * 0.75, -s * 0.7, -s * 0.9, s * 0.4, 0, s); pg.fill();
+    pg.restore();
+  }
+  let mouse = [-999, -999];
+  W.addEventListener("mousemove", (e) => { mouse = [e.clientX, e.clientY]; }, { passive: true });
+
+  function resize() {
+    dpr = Math.min(W.devicePixelRatio || 1, 2); w = W.innerWidth; h = W.innerHeight;
+    for (const c of [treeC, petC]) { c.width = w * dpr; c.height = h * dpr; }
+    drawTree();
+    const target = Math.round(Math.min(46, Math.max(18, (w * h) / 42000)));
+    while (petals.length > target) petals.pop();
+    while (petals.length !== target) petals.push(newPetal(true));
+  }
+  resize(); W.addEventListener("resize", resize);
+
+  function frame(t) {
+    if (state.stop) return;
+    pg.setTransform(dpr, 0, 0, dpr, 0, 0); pg.clearRect(0, 0, w, h);
+    for (let i = 0; i !== petals.length; i++) {
+      const p = petals[i];
+      if (!reduce) {
+        const dx = p.x - mouse[0], dy = p.y - mouse[1], d2 = dx * dx + dy * dy;
+        if (d2 !== 0 && 14400 - d2 > 0) { const f = (14400 - d2) / 14400 * 1.6, d = Math.sqrt(d2); p.push[0] += dx / d * f; p.push[1] += dy / d * f; }
+        p.push[0] *= 0.92; p.push[1] *= 0.92;
+        p.ph += 0.012; p.x += p.vx + Math.sin(p.ph) * p.sway * 0.35 + p.push[0]; p.y += p.vy + p.push[1];
+        p.rot += p.vr; p.flip += p.vf;
+        if (p.y - h > 30 || p.x - w > 40) petals[i] = newPetal(false);
+      }
+      drawPetal(p);
+    }
+    if (!reduce) requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>

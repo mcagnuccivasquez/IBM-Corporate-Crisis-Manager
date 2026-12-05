@@ -1,0 +1,218 @@
+<style>
+.wf-hero{position:relative;overflow:hidden;padding:110px 0 70px}
+.wf-hero .acme-flow{opacity:.28}
+.wf-hero .acme-wrap{position:relative;z-index:1}
+
+.wf-flow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:44px;align-items:start}
+@media (max-width:900px){.wf-flow{grid-template-columns:1fr}}
+.wf-steps{position:relative;display:flex;flex-direction:column;gap:0}
+.wf-steps::before{content:"";position:absolute;left:27px;top:28px;bottom:28px;width:2px;border-radius:2px;
+  background:linear-gradient(180deg,#2f6fb5,#8b7cdc,#e07aa5,#2f6fb5);background-size:100% 300%;animation:wfFlow 6s linear infinite;opacity:.55}
+@keyframes wfFlow{to{background-position:0 300%}}
+.acme-node{position:relative;display:flex;gap:18px;align-items:center;padding:12px 14px 12px 0;cursor:pointer;border-radius:14px;
+  transition:background .3s,transform .4s cubic-bezier(.2,.8,.2,1)}
+.acme-node:hover{transform:translateX(6px)}
+.acme-node .dot{flex:0 0 56px;height:56px;border-radius:50%;display:grid;place-items:center;position:relative;z-index:1;
+  background:#fff;box-shadow:var(--shadow);border:1px solid var(--line-strong);font-family:"IBM Plex Mono",monospace;font-size:13px;color:var(--sky);
+  transition:background .3s,border-color .3s,color .3s,box-shadow .4s}
+.acme-node.code .dot{color:#138a6d}
+.acme-node.end .dot{background:var(--ink);color:#fff;border-color:transparent}
+.acme-node .txt b{display:block;font-weight:500;font-size:17px}
+.acme-node .txt small{color:var(--ink-mute);font-size:13px}
+.acme-node.on{background:rgba(47,111,181,.06)}
+.acme-node.on .dot{background:linear-gradient(135deg,#2f6fb5,#8b7cdc,#e07aa5);color:#fff;border-color:transparent;box-shadow:0 0 0 6px rgba(139,124,220,.14),0 10px 30px -10px rgba(139,124,220,.7)}
+.wf-par{display:flex;gap:8px;margin-left:74px;margin-top:-4px;margin-bottom:6px;flex-wrap:wrap}
+.wf-loop{margin:2px 0 8px 74px;font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.06em;color:var(--sakura);display:flex;gap:8px;align-items:center}
+.wf-loop svg{flex:0 0 auto}
+
+.wf-panel{position:sticky;top:90px;min-height:420px}
+.wf-detail{display:none}
+.wf-detail.on{display:block;animation:fadeUp .5s cubic-bezier(.2,.8,.2,1)}
+@keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.wf-detail dl{display:grid;grid-template-columns:110px 1fr;gap:10px 16px;margin:20px 0 0;font-size:14px}
+.wf-detail dt{font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-mute);padding-top:2px}
+.wf-detail dd{margin:0;color:var(--ink-soft)}
+
+.wf-loops .acme-card svg{width:100%;height:auto;display:block;margin:6px 0 14px}
+.wf-loops .path{fill:none;stroke:url(#wfg);stroke-width:2;stroke-dasharray:6 8;animation:dash 1.6s linear infinite}
+@keyframes dash{to{stroke-dashoffset:-28}}
+.wf-loops .box{fill:#fff;stroke:rgba(20,33,61,.18)}
+.wf-loops text{fill:#14213d;font-family:"IBM Plex Sans",sans-serif;font-size:13px}
+.wf-loops text.m{fill:#6b7891;font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.08em}
+
+.wf-matrix{display:grid;grid-template-columns:auto repeat(4,1fr);gap:6px;max-width:520px}
+.wf-matrix .h{font-family:"IBM Plex Mono",monospace;font-size:11px;color:var(--ink-mute);display:grid;place-items:center}
+.wf-cell{aspect-ratio:1.5;border-radius:10px;display:grid;place-items:center;font-weight:600;font-size:17px;cursor:default;
+  transition:transform .3s cubic-bezier(.2,.8,.2,1),box-shadow .3s,filter .3s;border:1px solid rgba(20,33,61,.06)}
+.wf-cell:hover{transform:scale(1.08);box-shadow:0 12px 30px -10px rgba(0,0,0,.8);filter:brightness(1.15)}
+.lv-Low{background:#e3f4ec;color:#1d7a52}.lv-Medium{background:#fbf1d4;color:#8a6510}
+.lv-High{background:#fde4cf;color:#a34e0c}.lv-Critical{background:#fbdde3;color:#a3203b}
+.wf-read{margin-top:14px;font-family:"IBM Plex Mono",monospace;font-size:12px;color:var(--ink-soft);min-height:20px}
+.wf-floors{display:grid;gap:12px}
+.wf-floors div{display:grid;grid-template-columns:44px 1fr;gap:12px;align-items:start;font-size:14px;color:var(--ink-soft)}
+.wf-floors b{font-family:"IBM Plex Mono",monospace;color:var(--sakura);font-weight:500}
+.wf-legend{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+</style>
+
+<section class="wf-hero">
+  <div class="acme-flow"></div>
+  <div class="acme-wrap">
+    <div class="acme-eyebrow reveal">Core workflow</div>
+    <h1 class="acme-h1 reveal d1">Six agents.<br><span class="acme-grad-text">One shared case record.</span></h1>
+    <p class="acme-lead reveal d2">Every message runs through the same chain of specialists. Each agent reads the case record, adds its part,
+      and hands it on; code validates every step, so the report is consistent from one version to the next.</p>
+  </div>
+</section>
+
+<section class="acme-section" style="padding-top:30px">
+  <div class="acme-wrap wf-flow">
+    <div class="wf-steps reveal" id="wf-steps">
+      <div class="acme-node on" data-k="user"><div class="dot">IN</div><div class="txt"><b>Your message</b><small>Text, screenshots, PDFs</small></div></div>
+      <div class="acme-node" data-k="a0"><div class="dot">A0</div><div class="txt"><b>Case Orchestrator</b><small>Sorts the message, runs the chain</small></div></div>
+      <div class="acme-node" data-k="a1"><div class="dot">A1</div><div class="txt"><b>Evidence Analyst</b><small>Sources and claims</small></div></div>
+      <div class="acme-node" data-k="a2"><div class="dot">A2</div><div class="txt"><b>Impact Assessors</b><small>Three domains in parallel</small></div></div>
+      <div class="wf-par"><span class="acme-chip blue">Reputational</span><span class="acme-chip blue">Economic</span><span class="acme-chip blue">Legal / regulatory</span></div>
+      <div class="acme-node code" data-k="risk"><div class="dot">∑</div><div class="txt"><b>Risk engine</b><small>Code, no AI: level and floors</small></div></div>
+      <div class="acme-node" data-k="a3"><div class="dot">A3</div><div class="txt"><b>Action Planner</b><small>Actions, owners, stakeholders</small></div></div>
+      <div class="acme-node" data-k="a4"><div class="dot">A4</div><div class="txt"><b>Critic &amp; Outlook</b><small>Quality gate and residual risk</small></div></div>
+      <div class="wf-loop"><svg width="22" height="16" viewBox="0 0 22 16"><path d="M20 3 H6 a4 4 0 0 0 0 8 H18" fill="none" stroke="#e07aa5" stroke-width="1.5"/><path d="M15 8 l3 3 -3 3" fill="none" stroke="#e07aa5" stroke-width="1.5"/></svg>blocking problem → one revise round</div>
+      <div class="acme-node" data-k="a5"><div class="dot">A5</div><div class="txt"><b>Report Writer</b><small>Narrative, fact-check, PDF</small></div></div>
+      <div class="acme-node end" data-k="out"><div class="dot">vN</div><div class="txt"><b>Report version N</b><small>PDF + summary in the chat</small></div></div>
+    </div>
+
+    <div class="wf-panel">
+      <div class="acme-card">
+        <div class="wf-detail on" data-k="user"><span class="acme-chip">Input</span><h3 class="acme-h2" style="font-size:28px">Your message</h3>
+          <p class="acme-muted">One ongoing chat per case. Describe what happened, attach screenshots or PDFs, report that an action was completed, ask a question, or close the case.</p>
+          <dl><dt>Accepts</dt><dd>Text, PNG/JPG screenshots, PDF documents</dd><dt>Tip</dt><dd>Attach the original evidence: the analysis rates screenshots and documents themselves, not your summary of them.</dd></dl></div>
+        <div class="wf-detail" data-k="a0"><span class="acme-chip blue">Claude Haiku 5.5 + code</span><h3 class="acme-h2" style="font-size:28px">A0 · Case Orchestrator</h3>
+          <p class="acme-muted">The case manager. It decides what your message is and protects the case record.</p>
+          <dl><dt>Sorts</dt><dd>New information · action update · question · set focus · close</dd><dt>Does</dt><dd>Runs the agents in order, merges their results without ever deleting history, saves each version, builds the "what changed" record</dd><dt>Shortcut</dt><dd>A question is answered from the latest report: no new version, no full analysis</dd></dl></div>
+        <div class="wf-detail" data-k="a1"><span class="acme-chip blue">Claude Sonnet 5.5</span><h3 class="acme-h2" style="font-size:28px">A1 · Evidence Analyst</h3>
+          <p class="acme-muted">Reads every upload and registers it as a source, then extracts the claims and rates each one.</p>
+          <dl><dt>Status</dt><dd>Confirmed · unconfirmed · disproved · misleading</dd><dt>Strength</dt><dd>Strong · moderate · weak (a screenshot or repost is weak)</dd><dt>Also</dt><dd>Open questions with an owner, e.g. "which batch is the unit from?"</dd></dl></div>
+        <div class="wf-detail" data-k="a2"><span class="acme-chip blue">Claude Sonnet 5.5 × 3</span><h3 class="acme-h2" style="font-size:28px">A2 · Impact Assessors</h3>
+          <p class="acme-muted">Three lenses run at the same time, each with its own knowledge: reputation, money, and law.</p>
+          <dl><dt>Scores</dt><dd>Severity 1–4 × Likelihood 1–4, quoting the anchor it matched</dd><dt>Describes</dt><dd>Each impact and what happens if it is left unaddressed</dd><dt>Rule</dt><dd>Reach and spread count in Likelihood only; economic Severity comes from the cost band</dd></dl></div>
+        <div class="wf-detail" data-k="risk"><span class="acme-chip" style="color:#138a6d;border-color:rgba(19,138,109,.3)">Deterministic code</span><h3 class="acme-h2" style="font-size:28px">Risk engine</h3>
+          <p class="acme-muted">The overall level is calculated, not written by the AI. Same inputs, same level, every time.</p>
+          <dl><dt>Level</dt><dd>Highest domain score → Low, Medium, High or Critical</dd><dt>Floors</dt><dd>F1–F4 safety rules (see below)</dd><dt>Separate</dt><dd>Evidence confidence is reported next to the level, never mixed into it</dd></dl></div>
+        <div class="wf-detail" data-k="a3"><span class="acme-chip blue">Claude Sonnet 5.5 + code</span><h3 class="acme-h2" style="font-size:28px">A3 · Action Planner</h3>
+          <p class="acme-muted">The AI proposes a plan; code builds the action records, so IDs and status history can't break.</p>
+          <dl><dt>Each action</dt><dd>What it does, owner from ACME's contact sheet, timing, priority P1–P3</dd><dt>Decisions</dt><dd>At least two options with one chosen; CEO approval for large remedies, Legal for notifications</dd><dt>Status</dt><dd>Proposed → approved → in progress → completed → verified effective / ineffective</dd></dl></div>
+        <div class="wf-detail" data-k="a4"><span class="acme-chip blue">Claude Sonnet 5.5 + code</span><h3 class="acme-h2" style="font-size:28px">A4 · Critic &amp; Outlook</h3>
+          <p class="acme-muted">A quality gate. A free code check runs first, then the AI reviews the whole draft.</p>
+          <dl><dt>Checks</dt><dd>Grounding, twelve known traps in ACME's files, the risk method, action status</dd><dt>Revise</dt><dd>A blocking problem sends the responsible agent back once; anything left is printed in the report</dd><dt>Outlook</dt><dd>Residual risk if P1 actions work, assumptions, what cannot be estimated, warnings about repeating past mistakes</dd></dl></div>
+        <div class="wf-detail" data-k="a5"><span class="acme-chip blue">Claude Haiku 5.5 × 2 + code</span><h3 class="acme-h2" style="font-size:28px">A5 · Report Writer</h3>
+          <p class="acme-muted">Writes the short narrative, then a second pass fact-checks it against the case data.</p>
+          <dl><dt>Writes</dt><dd>Executive summary, situation, what changed, close-out summary</dd><dt>Builds</dt><dd>Every table and the PDF by code, straight from the case record</dd><dt>Safety</dt><dd>If the AI step fails, the PDF is still produced</dd></dl></div>
+        <div class="wf-detail" data-k="out"><span class="acme-chip pink">Output</span><h3 class="acme-h2" style="font-size:28px">Report version N</h3>
+          <p class="acme-muted">One PDF per version, plus a short summary in the chat. Earlier versions stay available.</p>
+          <dl><dt>Contains</dt><dd>Situation · evidence · risk and reasons · impacts · stakeholders · action plan · outlook · changes and open questions</dd><dt>Cites</dt><dd>U-xx your uploads · KB-xx ACME files · C-xxx claims · ACT-xxx actions</dd></dl></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="acme-section wf-loops" style="padding-top:20px">
+  <div class="acme-wrap">
+    <div class="acme-eyebrow reveal">Two loops</div>
+    <h2 class="acme-h2 reveal d1">A new version for every new fact. One second look before each report.</h2>
+    <svg width="0" height="0" style="position:absolute"><defs><linearGradient id="wfg" x1="0" x2="1"><stop offset="0" stop-color="#2f6fb5"/><stop offset=".5" stop-color="#8b7cdc"/><stop offset="1" stop-color="#e07aa5"/></linearGradient></defs></svg>
+    <div class="acme-grid c2" style="margin-top:30px">
+      <div class="acme-card reveal">
+        <span class="acme-num">OUTER LOOP · PER MESSAGE</span>
+        <svg viewBox="0 0 460 150">
+          <rect class="box" x="10" y="50" width="120" height="44" rx="10"/><text x="70" y="77" text-anchor="middle">Message</text>
+          <rect class="box" x="170" y="50" width="120" height="44" rx="10"/><text x="230" y="77" text-anchor="middle">Full analysis</text>
+          <rect class="box" x="330" y="50" width="120" height="44" rx="10"/><text x="390" y="77" text-anchor="middle">Report vN+1</text>
+          <path class="path" d="M130 72 H170"/><path class="path" d="M290 72 H330"/>
+          <path class="path" d="M390 94 V128 H70 V94"/><text class="m" x="230" y="144" text-anchor="middle">NEXT MESSAGE · UNTIL CLOSE</text>
+          <text class="m" x="230" y="30" text-anchor="middle">QUESTION → ANSWER ONLY, NO NEW VERSION</text>
+        </svg>
+        <p class="acme-muted" style="margin:0">New evidence, an action update or closing the case creates a new version; earlier versions are kept, so every report shows previous vs. current risk and what changed.</p>
+      </div>
+      <div class="acme-card reveal d1">
+        <span class="acme-num">INNER LOOP · PER VERSION</span>
+        <svg viewBox="0 0 460 150">
+          <rect class="box" x="10" y="50" width="120" height="44" rx="10"/><text x="70" y="77" text-anchor="middle">A1 → A3</text>
+          <rect class="box" x="170" y="50" width="120" height="44" rx="10"/><text x="230" y="77" text-anchor="middle">A4 critic</text>
+          <rect class="box" x="330" y="50" width="120" height="44" rx="10"/><text x="390" y="77" text-anchor="middle">A5 → PDF</text>
+          <path class="path" d="M130 72 H170"/><path class="path" d="M290 72 H330"/><text class="m" x="310" y="44" text-anchor="middle">PASS</text>
+          <path class="path" d="M230 94 V128 H70 V94"/><text class="m" x="150" y="144" text-anchor="middle">REVISE · AT MOST ONCE</text>
+        </svg>
+        <p class="acme-muted" style="margin:0">If the critic finds a blocking problem, the responsible agent runs again once. Whatever is still wrong is listed in the report's quality appendix, never hidden.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="acme-section" style="padding-top:20px">
+  <div class="acme-wrap acme-grid c2" style="align-items:start;gap:56px">
+    <div>
+      <div class="acme-eyebrow reveal">Risk method</div>
+      <h2 class="acme-h2 reveal d1">Severity × Likelihood, per domain.</h2>
+      <p class="acme-muted reveal d2">The highest domain score sets the level. Hover a cell.</p>
+      <div class="wf-matrix reveal d2" id="wf-matrix"></div>
+      <div class="wf-read" id="wf-read">&nbsp;</div>
+      <div class="wf-legend"><span class="acme-chip lv-Low">Low 1–3</span><span class="acme-chip lv-Medium">Medium 4–6</span><span class="acme-chip lv-High">High 8–9</span><span class="acme-chip lv-Critical">Critical 12–16</span></div>
+    </div>
+    <div>
+      <div class="acme-eyebrow reveal">Safety floors</div>
+      <h2 class="acme-h2 reveal d1">Rules the score cannot override.</h2>
+      <div class="wf-floors reveal d2">
+        <div><b>F1</b><span>A credible report of fire, smoke, shock or injury with a product on the market → at least <b style="color:#a34e0c">High</b>, even if unconfirmed.</span></div>
+        <div><b>F2</b><span>Confirmed injury, a hazardous defect confirmed in market units, or contact from an authority → <b style="color:#a3203b">Critical</b>.</span></div>
+        <div><b>F3</b><span>Confirmed or likely unauthorised access to customer data or recordings → at least <b style="color:#a34e0c">High</b>.</span></div>
+        <div><b>F4</b><span>The level may only drop when a claim is disproved or an action is verified effective. "No news" is never a reason.</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="acme-section" style="padding-top:10px">
+  <div class="acme-wrap">
+    <div class="acme-eyebrow reveal">Design principles</div>
+    <div class="acme-grid c3" style="margin-top:24px">
+      <div class="acme-card reveal"><h3 class="acme-h3">One shared record</h3><p class="acme-muted" style="margin:0">Every agent reads and writes one strict, validated case file. Facts are never deleted, only updated with a reason.</p></div>
+      <div class="acme-card reveal d1"><h3 class="acme-h3">Everything cited</h3><p class="acme-muted" style="margin:0">Every statement points to a source ID; the PDF turns them into clickable references.</p></div>
+      <div class="acme-card reveal d2"><h3 class="acme-h3">Company knowledge in full</h3><p class="acme-muted" style="margin:0">ACME's 12 PDFs and stock file are given to every agent in full, so citations are exact.</p></div>
+      <div class="acme-card reveal"><h3 class="acme-h3">Claude via the Anthropic API</h3><p class="acme-muted" style="margin:0">Guaranteed structured output, native PDF and image reading, cached company knowledge, and two model tiers for cost.</p></div>
+      <div class="acme-card reveal d1"><h3 class="acme-h3">Provider-independent</h3><p class="acme-muted" style="margin:0">All model calls go through one wrapper, so a provider such as IBM watsonx could be added there without touching the agents.</p></div>
+      <div class="acme-card reveal d2"><h3 class="acme-h3">Tested without cost</h3><p class="acme-muted" style="margin:0">Hundreds of automated tests replace the AI with a fake, so every change is checked before it reaches the app.</p></div>
+    </div>
+  </div>
+</section>
+
+<script>
+(function () {
+  const steps = document.getElementById("wf-steps");
+  if (steps && !steps.dataset.wf) {
+    steps.dataset.wf = "1";
+    const show = (k) => {
+      steps.querySelectorAll(".acme-node").forEach((n) => n.classList.toggle("on", n.dataset.k === k));
+      document.querySelectorAll(".wf-detail").forEach((d) => d.classList.toggle("on", d.dataset.k === k));
+    };
+    steps.querySelectorAll(".acme-node").forEach((n) => {
+      n.addEventListener("mouseenter", () => show(n.dataset.k));
+      n.addEventListener("click", () => show(n.dataset.k));
+    });
+  }
+  const m = document.getElementById("wf-matrix");
+  if (m && !m.dataset.wf) {
+    m.dataset.wf = "1";
+    const level = (s) => s <= 3 ? "Low" : s <= 6 ? "Medium" : s <= 9 ? "High" : "Critical";
+    const read = document.getElementById("wf-read");
+    let html = '<div class="h">S \\ L</div>' + [1, 2, 3, 4].map((l) => `<div class="h">L${l}</div>`).join("");
+    for (let s = 4; s >= 1; s--) {
+      html += `<div class="h">S${s}</div>`;
+      for (let l = 1; l <= 4; l++) { const v = s * l; html += `<div class="wf-cell lv-${level(v)}" data-s="${s}" data-l="${l}">${v}</div>`; }
+    }
+    m.innerHTML = html;
+    m.querySelectorAll(".wf-cell").forEach((c) => c.addEventListener("mouseenter", () => {
+      const v = c.dataset.s * c.dataset.l;
+      read.textContent = `Severity ${c.dataset.s} × Likelihood ${c.dataset.l} = ${v} → ${level(v)}`;
+    }));
+  }
+})();
+</script>

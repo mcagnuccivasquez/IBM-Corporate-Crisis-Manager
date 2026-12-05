@@ -13,7 +13,7 @@ We are building a **multi-agent system** that helps ACME (a fictional consumer-e
 |---|---|---|
 | Playback 1 | Tue 10 Nov 2026 | done |
 | **Playback 2** | **Tue 24 Nov 2026** | Thin end-to-end slice: evidence in, then **Report v1 PDF** out (A0+A1+A2+risk engine+basic A5) |
-| **Final due** | **Wed 2 Dec 2026** | Full cycle v1→vN, actions, critic, close-out, 3 test scenarios passing |
+| **Final presentation** | **Wed 9 Dec 2026** (moved from 2 Dec) | Full cycle v1→vN, actions, critic, close-out, 3 test scenarios passing |
 
 Original brief: [docs/brief/UseCase2_definition.md](docs/brief/UseCase2_definition.md). Original team plan: [docs/IBM_PROJECT_PLANNING_original.pdf](docs/IBM_PROJECT_PLANNING_original.pdf).
 
@@ -357,7 +357,7 @@ Each agent module exposes one function: `run(state: CaseState, turn: TurnInput) 
 | **Playback 2** | **Tue 24 Nov** | Demo v1 + architecture + risk method |
 | P2 Full loop | 25 – 28 Nov | A3, A4 + revise loop, multi-turn versioning + diff, QUESTION/CLOSE intents |
 | P3 Hardening | 29 Nov – 1 Dec | Scenarios S1–S3 end-to-end, trap checklist passes, PDF polish, demo script, rehearsal |
-| Final | Wed 2 Dec | Submission |
+| Final | Wed 9 Dec | Final presentation (moved from 2 Dec) |
 
 ---
 
