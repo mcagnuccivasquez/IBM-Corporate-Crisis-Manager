@@ -19,7 +19,8 @@ What it does for you:
     On a validation error it retries ONCE, showing the model its reply and the errors.
   - model per agent (D-012): Sonnet 5.5 by default, Haiku 5.5 for A0*/A5* (see model_for)
   - adaptive thinking + per-agent `effort`; server-side refusal fallback where the model supports it
-  - 429/5xx/overloaded/connection errors are retried by the SDK (max_retries=4)
+  - 429/5xx/overloaded/connection errors are retried by the SDK (max_retries=4); a drop
+    while the answer is streaming is retried here, up to STREAM_RECONNECTS times
   - every API call (including failed ones) is logged to cases/<case_id>/trace.jsonl
     with tokens, cache reads/writes and an estimated cost
 
@@ -58,6 +59,24 @@ DEFAULT_LIGHT_MODEL = "claude-haiku-5-5"
 LIGHT_AGENT_PREFIXES = ("A0", "A5")  # A0 intent + answers, A5 report narrative
 DEFAULT_MAX_TOKENS = 32_000  # includes thinking; streamed, so no HTTP timeout risk
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
+
+# A connection that drops (or a server error event) while the answer is streaming is not
+# covered by the SDK's retries: call_structured re-sends the same request up to this many
+# extra times, waiting RECONNECT_DELAY_S, then 2x that. Each try is a row in trace.jsonl.
+STREAM_RECONNECTS = 2
+RECONNECT_DELAY_S = 3.0
+_TRANSIENT_ERROR_TYPES = {"overloaded_error", "api_error"}  # error events sent mid-stream
+
+
+def _is_transient(e: Exception) -> bool:
+    """Network drop, timeout or server-side error: worth sending the same request again."""
+    if isinstance(e, (anthropic.APIConnectionError, anthropic.InternalServerError)):
+        return True  # APITimeoutError is an APIConnectionError; OverloadedError a 5xx
+    if isinstance(e, anthropic.APIStatusError):  # error event inside a 200 stream
+        body = e.body if isinstance(e.body, dict) else {}
+        err = body.get("error", body)
+        return isinstance(err, dict) and err.get("type") in _TRANSIENT_ERROR_TYPES
+    return False
 # Models that accept the server-side refusal fallback (Haiku 5.5 does not).
 FALLBACK_MODELS = {"claude-opus-5-5", "claude-sonnet-5-5", "claude-opus-5", "claude-fable-5-2", "claude-fable-5-1"}
 PROMPTS_DIR = ROOT / "src" / "prompts"
@@ -242,30 +261,46 @@ def call_structured(
     messages: list[dict[str, Any]] = [{"role": "user", "content": user_content}]
 
     for attempt in (1, 2):
-        started = time.monotonic()
-        record: dict[str, Any] = {
-            "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "case_id": case_id,
-            "agent": agent,
-            "attempt": attempt,
-            "model_requested": model,
-            "effort": effort,
-        }
-        try:
-            with client.beta.messages.stream(
-                model=model,
-                max_tokens=max_tokens,
-                system=system,
-                messages=messages,
-                thinking={"type": "adaptive"},
-                output_config={"effort": effort, "format": {"type": "json_schema", "schema": schema}},
-                **fallback_args,
-            ) as stream:
-                response = stream.get_final_message()
-        except anthropic.APIError as e:
-            record.update(ok=False, error=f"{type(e).__name__}: {e}", duration_s=round(time.monotonic() - started, 2))
-            _trace(case_id, record)
-            raise LLMError(agent, f"API call failed after SDK retries: {type(e).__name__}: {e}") from e
+        for reconnect in range(STREAM_RECONNECTS + 1):
+            started = time.monotonic()
+            record: dict[str, Any] = {
+                "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                "case_id": case_id,
+                "agent": agent,
+                "attempt": attempt,
+                "model_requested": model,
+                "effort": effort,
+            }
+            if reconnect:
+                record["reconnect"] = reconnect
+            streaming = False  # True once the first event arrived (the SDK's own retries no longer apply)
+            try:
+                with client.beta.messages.stream(
+                    model=model,
+                    max_tokens=max_tokens,
+                    system=system,
+                    messages=messages,
+                    thinking={"type": "adaptive"},
+                    output_config={"effort": effort, "format": {"type": "json_schema", "schema": schema}},
+                    **fallback_args,
+                ) as stream:
+                    if hasattr(type(stream), "__iter__"):  # real SDK stream: consume the events
+                        for _event in stream:
+                            streaming = True
+                    response = stream.get_final_message()
+                break
+            except anthropic.APIError as e:
+                record.update(ok=False, error=f"{type(e).__name__}: {e}", mid_stream=streaming,
+                              duration_s=round(time.monotonic() - started, 2))
+                _trace(case_id, record)
+                # The SDK retries connection errors and 5xx before a stream starts; a drop
+                # while the answer is arriving is ours to retry (same request, no side effects).
+                if streaming and _is_transient(e) and reconnect < STREAM_RECONNECTS:
+                    time.sleep(RECONNECT_DELAY_S * (reconnect + 1))
+                    continue
+                where = "mid-stream" if streaming else "after SDK retries"
+                tries = f" ({reconnect + 1} tries)" if streaming else ""
+                raise LLMError(agent, f"API call failed {where}{tries}: {type(e).__name__}: {e}") from e
 
         usage = getattr(response, "usage", None)
         record.update(
