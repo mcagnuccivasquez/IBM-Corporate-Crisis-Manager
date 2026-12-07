@@ -189,7 +189,7 @@ BANNED_PHRASES = [
      r"\b(?:remote|over[- ]the[- ]air|OTA|software|firmware)\s+(?:fix|update|patch|repair)\b",
      "KB-03", r"PCX|PowerCharge|charger"),
     ("password change / recovery proves no recording was viewed",
-     r"\b(?:password\s+(?:change|reset)|(?:account\s+)?recovery)\s+(?:proves|shows|confirms|ensures|guarantees|means)\b"
+     r"\b(?:password\s+(?:change|reset)|(?:account\s+)?recovery)\s+(?:proves|shows|confirms|ensures|guarantees|means)\b(?!\s+nothing\s+(?:about|on|regarding)\b)"
      r"|\bno\s+(?:earlier\s+)?recordings?\s+(?:was|were|has\s+been|have\s+been)\s+(?:viewed|accessed|seen)\b",
      "KB-09, KB-04", None),
     # Session 3 (KB-04: "Do not ask customers to send passwords or camera recordings")
@@ -207,10 +207,35 @@ BANNED_PHRASES = [
 ]
 
 
+# Session 2026-12-07 (Matteo, on behalf of Serdar): a phrase that is only mentioned, not used, is fine.
+# Live S2/S3 runs flagged warnings that tell people NOT to say it ("a past draft said 'all units
+# tested'", "does not say that a reset proves no recording was viewed"). Only short quotes count as
+# a mention, so a DRAFT statement written in quotes is still checked.
+_QUOTED = re.compile(r"(?<![\w])'([^']{1,80})'(?![\w])|\"([^\"]{1,80})\"|[‘“]([^’”]{1,80})[’”]")
+_MAX_QUOTE_WORDS = 8
+_NOT_SAY = re.compile(r"(?:\b(?:not|never|avoid\w*)\b|n't\b)\s+(?:\w+\s+){0,3}?"
+                      r"(?:say(?:s|ing)?|said|claim(?:s|ed|ing)?|stat(?:e|es|ed|ing)|impl(?:y|ies|ied|ying)|suggest(?:s|ed|ing)?|writ(?:e|es|ing)|us(?:e|es|ing))\b", re.IGNORECASE)
+
+
+def _mentioned(sentence: str, start: int, end: int) -> bool:
+    """True if the match is a short quoted phrase or follows 'do not say / never claim / avoid ...'."""
+    for q in _QUOTED.finditer(sentence):
+        inner = next(g for g in q.groups() if g is not None)
+        if q.start() <= start and end <= q.end() and len(inner.split()) <= _MAX_QUOTE_WORDS:
+            return True
+    return bool(_NOT_SAY.search(sentence[:start]))
+
+
+def _used(pattern: str, sentence: str) -> list[str]:
+    return [m.group(0) for m in re.finditer(pattern, sentence, re.IGNORECASE)
+            if not _negated(sentence, m.start()) and not _mentioned(sentence, m.start(), m.end())]
+
+
 def find_banned_phrases(texts: dict, state: dict) -> list[str]:
     """Statements ACME's own files say must not be made unless true (KB-03, KB-09, KB-10).
 
-    A negated use ("no remote fix is possible") is fine. The phrase is also allowed when
+    A negated use ("no remote fix is possible") or a mention ("a past draft said 'all units
+    tested'", "do not say that ...") is fine. The phrase is also allowed when
     the evidence (claims, sources, the user's own words, action history) affirms it.
     """
     support = evidence_text(state)
@@ -222,7 +247,7 @@ def find_banned_phrases(texts: dict, state: dict) -> list[str]:
             for sentence in _SENTENCE.split(text):
                 if scope and not re.search(scope, sentence, re.IGNORECASE):
                     continue
-                if _affirmed(pattern, sentence):
+                if _used(pattern, sentence):
                     problems.append(f"{where}: banned phrase '{label}' ({rule_source}) without support in the case data")
                     break
     return problems
