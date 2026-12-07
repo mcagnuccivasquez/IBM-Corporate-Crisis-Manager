@@ -188,6 +188,29 @@ def test_negated_or_out_of_scope_phrases_pass(state, sentence):
     assert a5_report.find_banned_phrases(dict(GOOD, situation=sentence), state) == []
 
 
+# 2026-12-07 (Matteo, on behalf of Serdar): warnings from live S3 (CASE-010) and S2 (CASE-011)
+# that only mention a banned phrase were flagged in Appendix C.
+@pytest.mark.parametrize("sentence", [
+    "KB-10 records a past draft saying 'all units tested' when one had been checked.",
+    "KB-09 shows that a password change proves nothing about earlier viewing.",
+    "Public wording does not say that a reset proves no recording was viewed (KB-04, KB-09).",
+    "Avoid claiming that every unit has been checked.",
+    "Never say “independent tests” unless they happened.",
+])
+def test_mentioned_banned_phrases_pass(state, sentence):
+    assert a5_report.find_banned_phrases(dict(GOOD, situation=sentence), state) == []
+
+
+@pytest.mark.parametrize("sentence", [
+    # a quoted DRAFT statement is a real use, not a mention (quote longer than 8 words)
+    "DRAFT – requires approval by Anna Keller: \"We can confirm that all units were tested and every charger is safe to use.\"",
+    "The password reset proves no recording was viewed.",
+    "Quality said all units were tested.",
+])
+def test_banned_phrases_still_caught_after_mention_rule(state, sentence):
+    assert a5_report.find_banned_phrases(dict(GOOD, situation=sentence), state)
+
+
 def test_banned_phrase_allowed_when_case_data_says_so(state):
     s = copy.deepcopy(state)
     s["claims"][0]["text"] = "ACME has notified the authorities on 22 Nov"
