@@ -1,4 +1,4 @@
-"""The website pages around the Crisis Manager: Home, How to use, Workflow, Team.
+"""The website pages around the Crisis Manager: Home, How to use, Workflow, Test results, Team.
 
 Each page is a full-bleed HTML page (src/ui/assets/*.html) rendered by theme.render_page.
 The Crisis Manager itself (the chat) is src/ui/crisis_manager.py.
@@ -86,3 +86,65 @@ def team() -> None:
           "Everything is reviewed through pull requests before it reaches the app.</p></div></section>"
         + f'<section class="acme-section" style="padding-top:20px"><div class="acme-wrap tm-grid">{cards}</div></section>'
     )
+
+
+def test_results() -> None:
+    """Evaluation scorecard: every saved run of S1–S3 checked against the expected results (src/scorecard.py)."""
+    import pandas as pd
+    import streamlit as st
+
+    from src import scorecard
+
+    st.html('<div style="font-family:\'IBM Plex Mono\',monospace;font-size:11px;letter-spacing:.18em;text-transform:uppercase;'
+            'color:#2f6fb5;display:flex;align-items:center;gap:10px;margin-top:8px"><span style="width:28px;height:2px;'
+            'background:linear-gradient(90deg,#2f6fb5,#8b7cdc,#e07aa5)"></span>Evaluation</div>')
+    st.header("Test results")
+    st.markdown("We test the agents against three scenarios with known right answers (`tests/scenarios/`): "
+                "**S1** PCX-100 overheating (4 turns), **S2** SafeCam unauthorised access (2 turns) and **S3** a misleading "
+                "repost (1 turn). Every saved run is checked here automatically against the must-have results of each turn: "
+                "risk level, safety floors, claim and action statuses, and what must never happen (closing too early, "
+                "a recall on a misleading post). Read-only: no AI calls, no cost.")
+
+    runs = scorecard.all_runs()
+    if not runs:
+        st.info("No saved scenario runs yet. Run S1, S2 or S3 in the Crisis Manager (the messages are in "
+                "tests/scenarios/S<n>/turn_<k>.md) and come back here.")
+        return
+
+    complete = [r for r in runs if r.complete]
+    latest = {}
+    for r in complete:
+        latest[r.scenario] = r  # runs are sorted by case ID, so the last one is the newest
+    cols = st.columns(len(scorecard.SCENARIO_NAMES))
+    for col, (name, label) in zip(cols, scorecard.SCENARIO_NAMES.items()):
+        r = latest.get(name)
+        with col.container(border=True):
+            st.markdown(f"**{name}** · {label}")
+            if r:
+                ok = r.passed == r.total
+                st.markdown(f"### {':material/check_circle:' if ok else ':material/error:'} {r.passed}/{r.total} checks")
+                st.caption(f"Latest complete run: {r.case_id} · {r.created_at[:10]} · ${r.cost_usd:.2f}")
+            else:
+                st.markdown("### –")
+                st.caption("No complete run yet")
+
+    st.subheader("All runs")
+    st.caption("Earlier runs show what testing caught; each failure led to a fix (see the session logs).")
+    st.dataframe(pd.DataFrame([{
+        "Case": r.case_id, "Scenario": r.scenario, "Date": r.created_at[:16].replace("T", " "),
+        "Turns": f"{len(r.turns)}/{r.n_turns}", "Checks passed": f"{r.passed}/{r.total}",
+        "Result": "✅ all pass" if r.complete and r.passed == r.total else ("⏳ incomplete" if not r.complete else "❌ some fail"),
+        "Cost": f"${r.cost_usd:.2f}"} for r in reversed(runs)]), hide_index=True, use_container_width=True)
+
+    st.subheader("Check details")
+    options = [f"{r.case_id} · {r.scenario} · {r.passed}/{r.total}" for r in reversed(runs)]
+    pick = list(reversed(runs))[options.index(st.selectbox("Run", options))]
+    for t in pick.turns:
+        with st.container(border=True):
+            ok = all(c.passed for c in t.checks)
+            st.markdown(f"**Turn {t.turn}** → report v{t.version} · {'all checks pass' if ok else 'some checks fail'} "
+                        f"· A4 critic verdict: {t.qa_verdict}")
+            st.dataframe(pd.DataFrame([{"": "✅" if c.passed else "❌", "Check": c.name, "Expected": c.expected,
+                                        "Actual": c.actual} for c in t.checks]), hide_index=True, use_container_width=True)
+    if not pick.complete:
+        st.caption(f"Turns {len(pick.turns) + 1}–{pick.n_turns} of {pick.scenario} were not run in this case.")

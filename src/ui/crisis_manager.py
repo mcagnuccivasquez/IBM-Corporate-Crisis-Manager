@@ -18,6 +18,7 @@ if str(ROOT) not in sys.path:  # this page can also be run on its own (tests)
 import streamlit as st  # noqa: E402
 
 from src import pipeline  # noqa: E402
+from src.ui import timeline  # noqa: E402
 
 RISK_COLORS = {"Low": "green", "Medium": "yellow", "High": "orange", "Critical": "red"}
 NEW_CASE = "➕ New case"
@@ -41,6 +42,11 @@ def pdf_download(pdf_path: str | None, key: str, label: str = "Download PDF") ->
     if path.exists():
         st.download_button(label, data=path.read_bytes(), file_name=path.name, mime="application/pdf",
                            key=key, icon=":material/download:")
+
+
+@st.dialog("Case timeline", width="large")
+def timeline_dialog(case_id: str) -> None:
+    timeline.render(case_id)
 
 
 def show_message(msg: dict, idx: int) -> None:
@@ -78,6 +84,9 @@ with st.sidebar:
         if state.risk:
             st.caption(f"Evidence confidence: {state.risk.evidence_confidence}")
         st.caption(f"Status: **{state.status}** · focus: {state.focus or 'none'}")
+        if st.button("Case timeline", icon=":material/timeline:", use_container_width=True,
+                     help="Risk level per version, what drove each change, and how the actions moved"):
+            timeline_dialog(case_id)
         st.subheader("Report versions")
         for v in range(state.version, 0, -1):
             sv = pipeline.load_state(case_id, v)
