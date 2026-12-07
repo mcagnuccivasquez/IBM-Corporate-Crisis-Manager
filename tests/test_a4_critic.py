@@ -521,3 +521,15 @@ class TestA4Integration:
 
         # That one issue must be blocking (the LLM's confirmed version)
         assert act002_issues[0].blocking, "Confirmed candidate must be blocking"
+
+
+def test_field_path_item_id_moves_into_problem(monkeypatch):
+    """item_id must be a C-/ACT-/U-/KB- ID; a field path is moved into the problem text."""
+    payload = _revise_payload(check="M1", item_id="risk.floors_applied",
+                              problem="F2 applied without a confirmed hazard", fix_hint="Re-check F2", blocking=False)
+    payload["qa"]["issues"].append({**payload["qa"]["issues"][0], "item_id": "ACT-001", "problem": "kept"})
+    monkeypatch.setattr("src.llm.get_client", lambda: FakeClient(payload))
+    out = a4.run(load_state(), TurnInput(intent="NEW_INFO", user_text="x"))
+    by_problem = {i.problem: i.item_id for i in out.qa.issues}
+    assert by_problem["[risk.floors_applied] F2 applied without a confirmed hazard"] is None
+    assert by_problem["kept"] == "ACT-001"

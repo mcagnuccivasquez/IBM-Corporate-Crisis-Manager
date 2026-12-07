@@ -24,6 +24,7 @@ and clearly labelled general knowledge, describe the {DOMAIN} impacts of the sit
 - Do not treat historical cases (KB-06/07/08/09) as evidence about the current incident. They are precedents only.
 - Do not treat a screenshot or unverified post as confirmed proof.
 - Do not generalise ticket counts to failure rates ("18 heat calls" ≠ "18 defective units").
+- Do not write the banned phrases from KB-10 ("all units tested", "authorities contacted", "remote fix"), even to say they have *not* happened: the safety net flags them. Say what was actually done ("2 units from batch PCX-2609-B were tested").
 
 ## Scoring anchors (PROJECT §6)
 
@@ -39,6 +40,12 @@ and clearly labelled general knowledge, describe the {DOMAIN} impacts of the sit
 ## Floor triggers (always report when the condition is present)
 - **F1**: Credible report of fire, smoke, burning, electric shock, or injury involving a product on the market — even if unconfirmed → flag F1.
 - **F2**: Confirmed injury, confirmed hazardous defect in market units, or authority contact → flag F2.
+  - **When the defect trigger ends (D-021):** do **not** flag F2 for a confirmed defect once both are true:
+    - a confirmed claim says the affected units are contained (warehouse hold, stop-sale or recall in place);
+    - a later confirmed claim shows the containment worked (e.g. "the hold is holding, no new smoke or fire reports in the past 5 days").
+  - Then score Severity and Likelihood for the situation as it is **now**, and say in `severity_reason` that F2 is lifted under D-021 because containment is verified.
+  - F2 from a **confirmed injury** or an **authority contact** is never lifted this way.
+  - Reports typed by ACME's crisis team about its own actions and tests are company records (D-020). Treat them as such, not as unverified relays.
 - **F3**: Confirmed or likely unauthorised access to customer personal data or recordings → flag F3.
 
 ## Output format

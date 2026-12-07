@@ -284,6 +284,22 @@ def _history_kept(old_hist: list, new_hist: list) -> bool:
     return new_hist[: len(old_hist)] == old_hist
 
 
+A4_CHANGELOG_NOTE = ("(Provisional: built by A0 for QA. The written summary is added by A5 after QA; "
+                     "judge M6 on risk.reasons and these change lists.)")
+
+
+def a4_view(state: CaseState, prev: CaseState | None) -> CaseState:
+    """What A4 reviews: this version's draft only. A4 runs before the diff and A5, so the state
+    still holds the previous version's report, QA and outlook (A4 flagged them as stale, G2/M6,
+    and repeated old issues). Drop those and add this version's changelog entry (summary pending)."""
+    view = state.model_copy(deep=True)
+    view.report = view.qa = view.outlook = None
+    entry = build_changelog_entry(prev, view)
+    entry.summary = A4_CHANGELOG_NOTE
+    view.changelog = [e for e in view.changelog if e.version != view.version] + [entry]
+    return view
+
+
 def merge_a1(state: CaseState, out: A1Output, issues: list[QAIssue]) -> None:
     # added_in_version is set here, not trusted to A1 (A3 uses it to find this turn's evidence):
     # new source -> this version; existing source -> keeps the version it was first added in.
@@ -437,9 +453,12 @@ def run_turn(
             out = _as(A3Output, agents.a3(snapshot(), turn))
             merge_a3(state, out, merge_issues)
             a3_warnings[:] = out.warnings  # D-015: keep only the latest A3 run's warnings
+            # The risk engine ran before A3; recompute (code, free) so this turn's action status
+            # changes count, e.g. F4 allows a drop when A3 marks the containment verified_effective (D-021).
+            run_risk()
 
         def run_a4() -> A4Output:
-            out = _as(A4Output, agents.a4(snapshot(), turn))
+            out = _as(A4Output, agents.a4(a4_view(state, prev), turn))
             state.qa, state.outlook = out.qa, out.outlook
             return out
 
