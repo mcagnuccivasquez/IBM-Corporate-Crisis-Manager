@@ -634,3 +634,18 @@ def test_implausible_quantity_claim_misleading_or_unconfirmed():
             ],
         )
         assert claim.status == status
+
+
+@patch("src.agents.a1_evidence.call_structured")
+def test_run_sets_added_in_version_in_code(mock_cs, example_state, turn_text):
+    """added_in_version is not trusted to the model: new = state.version, existing = unchanged."""
+    state = example_state.model_copy(update={"version": 3})  # A0 has bumped to v3
+    out = _make_a1_output(state)
+    new = out.sources[0].model_copy(update={"added_in_version": 1})  # model got it wrong
+    old = state.sources[0].model_copy(update={"added_in_version": 3, "reliability_note": "re-read"})
+    out.sources = [new, old]  # U-04 (new) + U-01 (existing, really added in v1)
+    mock_cs.return_value = out
+    result = run(state, turn_text)
+    by_id = {s.source_id: s.added_in_version for s in result.sources}
+    assert by_id == {"U-04": 3, "U-01": 1}
+    assert result.sources[1].reliability_note == "re-read"  # other edits kept

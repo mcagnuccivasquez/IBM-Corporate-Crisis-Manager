@@ -19,6 +19,8 @@ Contract rules A1 must honour (enforced again by contracts.py validators):
 - Updates:  return the full claim (with the new change_history entry appended);
             A0 merges by claim_id and checks that history is preserved.
 - open_questions: raised_in_version = state.version (the *new* version A0 is building).
+- Sources:  added_in_version is set in code after the call (new = state.version,
+            existing = unchanged); A3 relies on it to accept this turn's evidence.
 """
 
 from __future__ import annotations
@@ -109,7 +111,7 @@ def run(state: CaseState, turn: TurnInput) -> A1Output:
     content: list[dict] = [file_block(p) for p in turn.attachments]
     content.append({"type": "text", "text": _build_context_block(state) + "\n\n" + turn.user_text})
 
-    return call_structured(
+    out = call_structured(
         "A1",
         load_prompt("a1_evidence"),
         content,
@@ -121,3 +123,17 @@ def run(state: CaseState, turn: TurnInput) -> A1Output:
             for i in unknown_kb_ids([s for c in out.claims for s in c.source_ids])
         ],
     )
+    return _stamp_source_versions(state, out)
+
+
+def _stamp_source_versions(state: CaseState, out: A1Output) -> A1Output:
+    """Set added_in_version in code, not by the model (A3 uses it to find this turn's evidence).
+
+    New source -> state.version (the version A0 is building); existing source -> its old value.
+    """
+    old = {s.source_id: s.added_in_version for s in state.sources}
+    out.sources = [
+        s.model_copy(update={"added_in_version": old.get(s.source_id, state.version)})
+        for s in out.sources
+    ]
+    return out
