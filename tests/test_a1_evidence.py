@@ -634,3 +634,95 @@ def test_implausible_quantity_claim_misleading_or_unconfirmed():
             ],
         )
         assert claim.status == status
+
+
+@patch("src.agents.a1_evidence.call_structured")
+def test_run_sets_added_in_version_in_code(mock_cs, example_state, turn_text):
+    """added_in_version is not trusted to the model: new = state.version, existing = unchanged."""
+    state = example_state.model_copy(update={"version": 3})  # A0 has bumped to v3
+    out = _make_a1_output(state)
+    new = out.sources[0].model_copy(update={"added_in_version": 1})  # model got it wrong
+    old = state.sources[0].model_copy(update={"added_in_version": 3, "reliability_note": "re-read"})
+    out.sources = [new, old]  # U-04 (new) + U-01 (existing, really added in v1)
+    mock_cs.return_value = out
+    result = run(state, turn_text)
+    by_id = {s.source_id: s.added_in_version for s in result.sources}
+    assert by_id == {"U-04": 3, "U-01": 1}
+    assert result.sources[1].reliability_note == "re-read"  # other edits kept
+
+
+# ---------------------------------------------------------------------------
+# Post-processing in code (S1 multi-turn fixes)
+# ---------------------------------------------------------------------------
+
+
+def _upload(sid: str, file: str | None, version: int = 1) -> Source:
+    return Source(source_id=sid, title="Screenshot", file=file, origin="user_upload",
+                  category="incident_evidence", time_relevance="current", added_in_version=version)
+
+
+@patch("src.agents.a1_evidence.call_structured")
+def test_run_normalises_product_and_market_codes(mock_cs, empty_state, turn_text):
+    out = _make_a1_output(empty_state)
+    out.claims[0].product, out.claims[0].market = "PowerCharge X PCX-100", "Germany"
+    mock_cs.return_value = out
+    c = run(empty_state, turn_text).claims[0]
+    assert (c.product, c.market) == ("PCX-100", "DE")
+
+
+@patch("src.agents.a1_evidence.call_structured")
+def test_run_keeps_other_products(mock_cs, empty_state, turn_text):
+    out = _make_a1_output(empty_state)
+    out.claims[0].product, out.claims[0].market = "TravelPlug 2025", "Spain"
+    mock_cs.return_value = out
+    c = run(empty_state, turn_text).claims[0]
+    assert (c.product, c.market) == ("TravelPlug 2025", "Spain")  # not an ACME market: left as written
+
+
+@patch("src.agents.a1_evidence.file_block", return_value={"type": "text", "text": "file"})
+@patch("src.agents.a1_evidence.call_structured")
+def test_run_links_upload_to_its_attachment_path(mock_cs, _fb, empty_state):
+    turn = TurnInput(intent="NEW_INFO", user_text="see screenshot",
+                     attachments=["cases/CASE-099/inputs/post.png", "cases/CASE-099/inputs/mail.pdf"])
+    out = A1Output(sources=[_upload("U-01", "mail.pdf"), _upload("U-02", None)])
+    mock_cs.return_value = out
+    files = {s.source_id: s.file for s in run(empty_state, turn).sources}
+    assert files == {"U-01": "cases/CASE-099/inputs/mail.pdf", "U-02": "cases/CASE-099/inputs/post.png"}
+
+
+@patch("src.agents.a1_evidence.call_structured")
+def test_run_lists_attachments_in_context(mock_cs, empty_state):
+    turn = TurnInput(intent="NEW_INFO", user_text="x", attachments=["cases/CASE-099/inputs/post.png"])
+    mock_cs.return_value = A1Output()
+    with patch("src.agents.a1_evidence.file_block", return_value={"type": "text", "text": "img"}):
+        run(empty_state, turn)
+    text = mock_cs.call_args[0][2][-1]["text"]
+    assert "1. cases/CASE-099/inputs/post.png" in text
+
+
+@patch("src.agents.a1_evidence.call_structured")
+def test_run_registers_cited_kb_files(mock_cs, empty_state, turn_text):
+    empty_state.version = 1  # A0 bumps to v1 before calling A1
+    out = _make_a1_output(empty_state)
+    out.claims[0].source_ids.append("KB-13")
+    out.claims[0].change_history[0].source_ids.append("KB-03")
+    mock_cs.return_value = out
+    result = run(empty_state, turn_text)
+    kb = {s.source_id: s for s in result.sources if s.origin == "kb"}
+    assert set(kb) == {"KB-13", "KB-03"}
+    assert kb["KB-13"].added_in_version == 1 and kb["KB-13"].file.startswith("knowledge_base/")
+
+
+@patch("src.agents.a1_evidence.call_structured")
+def test_run_does_not_reregister_known_kb_and_uses_registry_entry(mock_cs, example_state, turn_text):
+    state = example_state.model_copy(update={"version": 3})
+    state.sources.append(Source(source_id="KB-13", title="stock", origin="kb", category="company_record",
+                                time_relevance="current", added_in_version=1))
+    out = _make_a1_output(state)
+    out.claims[0].source_ids.append("KB-13")  # already registered in v1
+    out.sources.append(Source(source_id="KB-05", title="made-up title", origin="user_text",
+                              category="incident_evidence", time_relevance="current", added_in_version=3))
+    mock_cs.return_value = out
+    by_id = {s.source_id: s for s in run(state, turn_text).sources}
+    assert "KB-13" not in by_id
+    assert by_id["KB-05"].origin == "kb" and by_id["KB-05"].title != "made-up title"

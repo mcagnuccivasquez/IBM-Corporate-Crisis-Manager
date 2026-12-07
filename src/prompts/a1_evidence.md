@@ -16,11 +16,14 @@ A JSON object matching the A1Output schema:
 ## Method (apply in this order)
 
 ### 1. Register each new source
+Register **one source per distinct piece of new information**, also when it arrives as typed text with no attachment. A message that reports several things from different origins gives several sources. For example, "Quality tested 2 units… / a DE retailer contacted us" is 2 sources (the lab result, the retailer contact), and "Luca confirmed the hold is done / the statement is live / Care's weekly ticket summary" is 3 sources. Later agents cite these IDs as evidence that an action was done, so an update without its own source cannot be used.
+
 Assign the next U-xx ID. Record:
 - `title`: short description ("Screenshot of TownSquare post by @x", "Customer email to care@acme.com").
 - `origin`: `user_upload` for files, `user_text` for typed messages.
 - `date`: date of the **content** (not upload). Use free text if the exact date is unknown ("Nov 2026").
-- `category`: `incident_evidence` for user-provided evidence about this incident; `historical_case` for KB-06..09.
+- `file`: for an attachment, its exact path from the "Attachments in this turn" list; `null` for typed text.
+- `category`: `incident_evidence` for evidence about this incident (posts, customer reports, lab results on returned units, contacts from retailers or media); `company_record` for ACME's own internal reports (ticket summaries, team confirmations that an action was carried out); `historical_case` for KB-06..09.
 - `time_relevance`: `current` for new incident evidence; `historical` for precedents.
 - `reliability_note`: "Screenshot; original link not provided", "Single customer report, identity unverified", etc.
 - Check whether the new source **duplicates** an existing one (same post, article quoting it, reshared screenshot) → set `duplicate_of` to the original source ID.
@@ -55,9 +58,17 @@ A screenshot alone → at best `unconfirmed` / `weak`.
 ### 5. Re-evaluate old claims when new evidence touches them
 Never delete a claim. Change a status only with a reason and at least one source_id. Add a new `change_history` entry with `version` = current case version. The claim's `status` **must** equal the last `change_history` entry's `to` field.
 
+**Update, don't duplicate.** If the new information confirms, disproves or strengthens a claim that already exists, return **that claim** (same `claim_id`) with:
+- **every** earlier `change_history` entry unchanged, plus one new entry (`from` = old status, `to` = new status, the reason, the new source IDs);
+- `status`, `evidence_strength` and `last_changed_version` (= current version) updated; the new source ID added to `source_ids`.
+
+Do not create a new claim that restates an existing one. Return an existing claim only if you change it. If its history is altered or shortened, A0 rejects the update.
+
+A new claim is right for a **new fact** (e.g. "batch A samples tested within spec", "no new smoke or fire reports in the 5 days after the hold").
+
 ### 6. Tag each claim
 - `domains`: one or more of `reputational`, `economic`, `legal_regulatory`.
-- `product`, `batch`, `market`: fill in when known from the source or KB.
+- `product`, `batch`, `market`: fill in when known from the source or KB. Use the short codes: `product: "PCX-100"` (not "PowerCharge X PCX-100"), `market: "DE"` / `"IT"` / `"FR"` (not "Germany"), `batch: "PCX-2609-B"`.
 
 ### 7. Note trends in reliability_note or open questions
 If you observe a repeated pattern (same batch, same symptom, growing reach, multiple independent reports), note it in a claim's `reliability_note` or raise an open question. Count only **independent** sources (not reposts).
@@ -68,11 +79,13 @@ For anything that would confirm or refute a key claim, raise an `open_question` 
 - `owner`: the ACME contact best placed to answer, from KB-02 ("Anna Keller (Communications)").
 - `raised_in_version`: current case version.
 
+When new information answers an existing open question, return it with **exactly the same `question` text** and `closed_in_version` = current version (keep its original `raised_in_version`). Don't raise a question that is already open.
+
 ## Hard rules
 - Use only: the user's inputs, the KB, and clearly labelled general knowledge. **No invented facts, numbers, names, or dates.**
 - Historical KB cases (KB-06/07/08/09) are `historical_case` / `time_relevance: historical`. They are **precedents**, never evidence about the current incident.
 - KB-10 is an informal note, not approved policy.
-- Do not convert ticket counts into failure rates. "Feels hot" ≠ "thermal fault".
+- Do not convert ticket counts into failure rates. "Feels hot" ≠ "thermal fault". A rise in heat-related tickets ("6 this week, up from 2, none report smoke or fire") is **not** a confirmed fault and **not** a new smoke/fire report. At most it is an `unconfirmed` claim that heat contacts are rising, and it never changes the status of a smoke/fire claim.
 - PCX-100 has no network connectivity and cannot receive a remote/firmware fix (KB-03).
 - VN-3 sampling (KB-11) covered July units; it does not prove September batches are safe.
 - Batch total = PCX-2609-A (8,000 units) + PCX-2609-B (8,000 units) = 16,000 combined (KB-13). "50,000 affected" or "recalled in Spain" is implausible.
