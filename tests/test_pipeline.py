@@ -104,6 +104,57 @@ def test_merge_sets_added_in_version_not_a1():
     assert {k: got[k] for k in first_added} == first_added
 
 
+def test_a4_reviews_this_versions_draft_not_the_previous_report():
+    """A4 runs before the diff and A5: it must not see v1's report/QA/outlook as if they were v2's
+    (live S1 run: false blocking G2 'stale narrative' + M6 'no changelog entry', REVISE every turn)."""
+    pipeline.run_turn(TEXT_V1, agents=agents())
+    seen: list[CaseState] = []
+
+    def a4_spy(state, turn):
+        seen.append(state)
+        return stubs.a4(state, turn)
+
+    r = pipeline.run_turn("more info", case_id="CASE-001", agents=agents(a4=a4_spy))
+    v = seen[0]
+    assert v.version == 2 and v.report is None and v.qa is None and v.outlook is None
+    assert [e.version for e in v.changelog] == [1, 2]
+    assert v.changelog[-1].summary == pipeline.A4_CHANGELOG_NOTE and v.changelog[-1].risk_from == "High"
+    assert r.state.report is not None and r.state.qa is not None  # the real state keeps them
+    assert r.state.changelog[-1].summary != pipeline.A4_CHANGELOG_NOTE  # A5 writes the real summary
+
+
+def test_risk_counts_a3_verified_effective_in_the_same_turn():
+    """D-021 / F4: the risk engine runs before A3, so A0 recomputes it after A3. Otherwise a hold
+    that A3 marks verified_effective this turn can't justify the drop (S1 v4 closed at Critical)."""
+    from src.risk import compute_risk
+    from src.contracts import ActionStatusChange
+    v1 = pipeline.run_turn(TEXT_V1, agents=agents(risk=compute_risk)).state
+    assert v1.risk.level == "High"
+
+    def a1_team_update(state, turn):
+        src = {"source_id": "U-09", "title": "Team update: hold holding, no new reports in 5 days",
+               "origin": "user_text", "category": "company_record", "time_relevance": "current",
+               "added_in_version": 2}
+        return A1Output.model_validate({"sources": [src]})
+
+    def a2_contained(state, turn, domain):
+        d = stubs.a2(state, turn, domain)
+        return d.model_copy(update={"severity": 2, "likelihood": 2, "score": 4, "floor_triggers": []})
+
+    def a3_verify(state, turn):
+        a = copy.deepcopy(state.action("ACT-002"))
+        a.status_history.append(ActionStatusChange(version=2, from_=a.status, to="verified_effective",
+                                                   reason="Hold holding, no new reports in 5 days"))
+        a.status, a.result_evidence_source_ids = "verified_effective", ["U-09"]
+        return pipeline.A3Output(actions=[a])
+
+    r = pipeline.run_turn("The hold is holding; no new reports in 5 days", case_id="CASE-001",
+                          agents=agents(risk=compute_risk, a1=a1_team_update, a2=a2_contained, a3=a3_verify))
+    assert r.error is None
+    assert r.state.risk.level == "Medium"
+    assert any("drop High→Medium allowed" in x and "ACT-002" in x for x in r.state.risk.reasons)
+
+
 def test_a3_warnings_become_non_blocking_qa_issues():
     """D-015: A3Output.warnings -> QAIssue(target="A3", blocking=False) in the state."""
     def a3_warn(state, turn):

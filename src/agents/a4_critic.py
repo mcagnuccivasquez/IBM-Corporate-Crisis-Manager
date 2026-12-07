@@ -17,6 +17,7 @@ Pre-pass rule mapping (from the director message, 2026-11-24):
 from __future__ import annotations
 
 import json
+import re
 
 from src.contracts import (
     A4Output,
@@ -61,6 +62,17 @@ def _prepass_issues(state: CaseState) -> list[QAIssue]:
             )
         )
     return issues
+
+
+_ITEM_ID = re.compile(r"^(C-\d{3,}|ACT-\d{3,}|U-\d{2,}|KB-\d{2})$")
+
+
+def _id_or_none(issue: QAIssue) -> QAIssue:
+    """item_id must be a claim/action/source ID; a field path ("risk.floors_applied") moves into
+    the problem text (live S1 run: A0 logged each one as an unknown item)."""
+    if issue.item_id is None or _ITEM_ID.match(issue.item_id):
+        return issue
+    return issue.model_copy(update={"item_id": None, "problem": f"[{issue.item_id}] {issue.problem}"})
 
 
 def _map_label(label: str) -> tuple[AgentId, str | None]:
@@ -128,6 +140,8 @@ def a4(state: CaseState, turn: TurnInput) -> A4Output:
         effort="high",
         case_id=state.case_id,
     )
+
+    llm_output.qa.issues = [_id_or_none(i) for i in llm_output.qa.issues]
 
     # Merge: add pre-pass issues not already covered by the LLM output.
     # A pre-pass issue is considered covered when the LLM returned an issue with the

@@ -55,6 +55,14 @@ Use the definitions from PROJECT §5:
 
 A screenshot alone → at best `unconfirmed` / `weak`.
 
+**Team updates (D-020).** The user typing to you is ACME's crisis team. What they report about ACME's **own** actions, records or tests is a first-hand internal record, not hearsay:
+- Register it as a `company_record` source (origin `user_text`).
+- Claims it supports can be `confirmed`:
+  - `strong` when it reports an ACME test result or primary record, e.g. "the lab finished batch A: 5 samples within spec" or "Quality: one unit shut down above 75°C";
+  - `moderate` otherwise, e.g. "Luca confirmed 3,000 units are held", "no new smoke or fire reports in the past 5 days", "Legal confirmed no notification is needed".
+- What the team only **passes on** from others (a customer's post, a retailer's question, a media article) keeps its own category and strength.
+- A **conclusion or request** ("we're satisfied it's contained", "please close the case") is not evidence. Don't make it a claim.
+
 ### 5. Re-evaluate old claims when new evidence touches them
 Never delete a claim. Change a status only with a reason and at least one source_id. Add a new `change_history` entry with `version` = current case version. The claim's `status` **must** equal the last `change_history` entry's `to` field.
 
