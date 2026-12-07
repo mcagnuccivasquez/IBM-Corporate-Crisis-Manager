@@ -37,6 +37,7 @@
 - 12-07 · Test 2 (question in closed CASE-009): answered in chat, no v6, <$0.01; but it repeats CASE-009's stale A4 REVISE (pre-A4-fix) → CASE-009 not suitable as demo case
 - 12-07 · Clean S1 run for the demo (Matteo, localhost): CASE-012, $2.65, v1–v4. High → Critical → Critical → **Critical, closed**: ACT-004 completed v3 / verified_effective v4, QA PASS all turns, but A2 economic kept F2 again (reputational + legal lifted it under D-021). Prompt-only D-021 = 1 of 2 runs OK
 - 12-07 · Director decision (Matteo): enforce D-021 in A0 code. `pipeline.py` `d021_risk_view`: containment action verified_effective + ≥ 2 of 3 lenses lift F2 → leftover F2 ignored by the risk engine, reason line "D-021: F2 lifted: …" (stored assessment not rewritten). Simulated on all saved cases: changes only CASE-008 v4 and CASE-012 v4 (Critical → High); S2/S3 and S1 turns 1–3 unchanged. A4 prompt (Alibek's file): don't flag the overruled lens as M1/M6. PROJECT.md §6 + §12. +6 tests; 497 passed, 2 skipped. Branch `matteo/d021-code-lift`
+- 12-07 · PR #33 merged. Clean S1 demo run (Matteo): CASE-013 turn 1 failed at "revise (A1, A2b)": FileNotFoundError 'U-01'. Cause (A0, latent since D-009): `turn` is `state.turn_input`; after A1's first run its attachments become U-xx IDs, so an A4 revise of A1 on a turn with an attachment re-opened "U-01". Fix: `run_a1` passes A1 a copy of the turn with the saved file paths. +1 test (fails without the fix); 498 passed, 2 skipped. No version saved for CASE-013 ($0.51 spent). Branch `matteo/a1-revise-attachments`
 
 ## Summary
 
