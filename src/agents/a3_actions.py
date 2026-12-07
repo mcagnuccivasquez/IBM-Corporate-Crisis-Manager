@@ -47,7 +47,8 @@ _MAJOR = re.compile(r"\b(hold|recall\w*|withdraw\w*|replace\w*|refund\w*|stateme
 _LARGE_REMEDY = re.compile(r"\b(recall\w*|withdraw\w*|replacement\s+program\w*|replace\s+(all|every)|large\s+remed\w*)\b", re.I)
 _NO_PRECEDENT = re.compile(r"\bno\s+(?:ACME\s+)?precedent\b|\bgeneral\s+knowledge\b", re.I)
 # Status state machine (session 6): forward moves only. The user may report a step done directly
-# (proposed -> completed, S1 turn 3); "verified" only after "completed"; dropped/verified are final.
+# (proposed -> completed, S1 turn 3); dropped/verified are final. "verified" has its own rule
+# (verify_allowed below, session 7).
 ALLOWED_TRANSITIONS: dict[str, set[str]] = {
     "proposed": {"approved", "in_progress", "completed", "dropped"},
     "approved": {"in_progress", "completed", "dropped"},
@@ -63,7 +64,43 @@ def transition_allowed(old: str, new: str) -> bool:
     return new == old or new in ALLOWED_TRANSITIONS.get(old, set())
 
 
-_CONTAIN = re.compile(r"\b(hold|recall\w*|withdraw\w*|quarantin\w*|stop\s+(?:all\s+)?(?:shipments?|sales|deliver\w*))\b", re.I)
+# Session 7 (D-021, decided by Serdar after the live S1 run): verified_* needs the action to have
+# been under way BEFORE this version: 'completed' (the normal path), or 'approved' / 'in_progress'
+# when the team reports in one message that it is in place AND working ("the hold is holding, no
+# new reports in 5 days"); code then records '-> completed' first, so the history shows both steps.
+# Never for a new or merely proposed action. Judged on the status before this version, so an A4
+# revise run cannot verify an action that its first run completed in the same version.
+VERIFY_FROM = ("approved", "in_progress", "completed")
+
+
+def status_before(action: Action | None, version: int) -> str | None:
+    """The action's status at the end of the previous version (None = new in this version)."""
+    if action is None:
+        return None
+    earlier = [h for h in action.status_history if h.version < version]
+    return earlier[-1].to if earlier else None
+
+
+def verify_allowed(old: Action | None, version: int) -> bool:
+    return old is not None and old.status in VERIFY_FROM and status_before(old, version) in VERIFY_FROM
+
+
+def _moved_this_version(a: Action, version: int) -> bool:
+    """A real status move recorded in this version, also by an earlier A3 run of the same version
+    (A4 revise): not a revision (same status in and out) and not a new 'proposed' action."""
+    return any(h.version == version and h.to != (h.from_ or "proposed") for h in a.status_history)
+
+
+_CONTAIN = re.compile(r"\b(hold|recall\w*|withdraw\w*|quarantin\w*|stop[\s-]+(?:all\s+)?(?:shipments?|sales?|deliver\w*))\b", re.I)
+# D-020 / D-021 wording (session 7). The model must quote or paraphrase the user in `reason`.
+_DONE = re.compile(r"\b(?:done|finished|completed|went live|in place|(?:is|are|was|were|been)\s+(?:now\s+)?"
+                   r"(?:held|live|sent|contacted|published|briefed|informed|set up|implemented|carried out))\b", re.I)
+_NOT_DONE = re.compile(r"\b(?:not|yet to|pending|partially|being set up|being prepared|will be|to be)\b", re.I)
+_EFFECT_OVER_TIME = re.compile(
+    r"\b(?:is|are)\s+(?:still\s+)?holding\b"
+    r"|\bno\s+(?:new|further)\b[^.;]{0,80}?\b(?:in|for|over|during)\s+the\s+(?:past|last)\s+"
+    r"(?:\d+|a|one|two|three|four|five|six|seven|several)\s+(?:days?|weeks?)\b"
+    r"|\bback\s+to\s+(?:baseline|normal)\b", re.I)
 _COMMUNICATE = re.compile(r"\b(statement|reply|respond\w*|post|press|notice|announc\w*|acknowledg\w*|clarification)\b", re.I)
 _PUBLIC = re.compile(r"\b(public|social|press|media|statement|announc\w*|post)\b", re.I)
 _P1_TIMING = re.compile(r"\b(now|immediate\w*|today|hours?|24\s*h|within\s+24|asap)\b", re.I)
@@ -210,8 +247,14 @@ def assemble(plan: A3Plan, state: CaseState) -> tuple[list[Action], list[str]]:
         data["result_evidence_source_ids"] = list(dict.fromkeys(data["result_evidence_source_ids"] + ch.result_evidence_source_ids))
         if ch.new_status != "unchanged" and ch.new_status != old.status:
             data["status"] = ch.new_status
-            data["status_history"] = data["status_history"] + [
-                {"version": v, "from": old.status, "to": ch.new_status, "reason": ch.reason}]
+            entries, frm = [], old.status
+            if ch.new_status.startswith("verified") and old.status in ("approved", "in_progress"):
+                # Session 7 (D-021): in place and working, reported in one message: record both steps
+                entries.append({"version": v, "from": old.status, "to": "completed",
+                                "reason": f"Completed (reported together with its result): {ch.reason}"})
+                frm = "completed"
+            entries.append({"version": v, "from": frm, "to": ch.new_status, "reason": ch.reason})
+            data["status_history"] = data["status_history"] + entries
         else:
             # Session 6: a revision without a status change keeps its reason in the history too
             # (same status in and out), so every change between versions has a reason.
@@ -372,10 +415,36 @@ def hard_problems(plan: A3Plan, state: CaseState, actions: list[Action], assembl
                 and not transition_allowed(old.status, a.status):
             problems.append(f"{a.action_id}: status '{old.status}' -> '{a.status}' is not allowed "
                             f"(from '{old.status}': {', '.join(sorted(ALLOWED_TRANSITIONS[old.status])) or 'final status'})")
-        if a.status in ("verified_effective", "verified_ineffective") and (old is None or old.status != "completed"):
-            problems.append(f"{a.action_id}: '{a.status}' only after the action was 'completed' in an earlier "
-                            f"version and the user reports its result over time (now '{old.status if old else 'new'}'); "
-                            "use 'completed' for an action just reported done")
+        if a.status in ("verified_effective", "verified_ineffective") and not verify_allowed(old, state.version):
+            before = status_before(old, state.version) or "new in this version"
+            problems.append(f"{a.action_id}: '{a.status}' needs the action to be under way before this version "
+                            f"(approved, in progress or completed in an earlier version; it was '{before}') and the "
+                            "team to report its result over time; use 'completed' for an action just reported done")
+        # D-020 (session 7): what the team reports as done is 'completed', not 'in_progress'
+        if a.status == "in_progress" and _status_changed(a, state):
+            reason = a.status_history[-1].reason
+            done = _DONE.search(reason)
+            if done and not _NOT_DONE.search(reason):
+                problems.append(f"{a.action_id}: moved to 'in_progress', but the reason says it is done ('{done.group(0)}'). "
+                                "D-020: what the team reports as done, in place, sent, contacted or live is 'completed' "
+                                "(a hold that is in place is completed even though it continues); 'in_progress' only "
+                                "while it is still being set up")
+    # D-021 (session 7): the team reports that a containment measure worked over time
+    t = turn or state.turn_input
+    effect = _EFFECT_OVER_TIME.search((t.user_text if t else "") or "")
+    if effect:
+        final = {a.action_id: a for a in state.actions} | {a.action_id: a for a in actions}
+        contain = [a for a in final.values() if _CONTAIN.search(a.title)]
+        verified_now = [a for a in contain if a.status.startswith("verified") and
+                        any(h.version == state.version and h.to.startswith("verified") for h in a.status_history)]
+        candidates = [a for a in contain if verify_allowed(state.action(a.action_id), state.version)
+                      and a.status in VERIFY_FROM]
+        if candidates and not verified_now:
+            names = "; ".join(f"{a.action_id} '{a.title}' ({a.status})" for a in candidates)
+            problems.append(f"the team reports a result over time ('{effect.group(0)}'), but no containment action became "
+                            f"verified. D-021: set the containment action it refers to ({names}) to 'verified_effective' "
+                            "(or 'verified_ineffective' if it did not work), citing this turn's source in "
+                            "result_evidence_source_ids; leave an action unchanged only if the result is about something else")
     for s in plan.stakeholders:
         if s.acme_contact.strip() and not _is_staff(s.acme_contact):
             problems.append(f"stakeholder '{s.name}': acme_contact '{s.acme_contact}' is not on the ACME contact sheet (KB-02)")
@@ -458,7 +527,10 @@ def soft_problems(plan: A3Plan, state: CaseState, actions: list[Action]) -> list
         warnings.append(f"{len(plan.new_actions)} new actions in one turn; aim for the 5-7 that matter now "
                         "(later turns can add more)")
     t = state.turn_input
-    if t and _PROGRESS.search(t.user_text or "") and state.actions and not any(_status_changed(a, state) for a in actions):
+    # Session 7: also counts moves made by an earlier A3 run of this version (A4 revise), which are
+    # already in the register; without this the warning fired on every revise run.
+    if t and _PROGRESS.search(t.user_text or "") and state.actions and \
+            not any(_moved_this_version(a, state.version) for a in [*state.actions, *actions]):
         warnings.append("the user's message reports progress, but no action status changed; check the register "
                         "for the matching action")
     for r in plan.no_action_reasons:
@@ -522,8 +594,8 @@ def finalize(actions: list[Action], state: CaseState) -> tuple[list[Action], lis
     for a in actions:
         old = state.action(a.action_id)
         if old is not None and a.status != old.status and (
-                not transition_allowed(old.status, a.status)
-                or (a.status.startswith("verified") and old.status != "completed")):
+                not verify_allowed(old, state.version) if a.status.startswith("verified")
+                else not transition_allowed(old.status, a.status)):
             notes.append(f"{a.action_id}: status change '{old.status}' -> '{a.status}' not applied (not allowed)")
             continue  # the previous version of the action stays
         data = a.model_dump(mode="json")

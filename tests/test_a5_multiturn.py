@@ -260,3 +260,50 @@ def test_s1_v1_to_v4_through_the_pipeline(tmp_cases):
     html = render.render_html(s4)
     assert "9. Case closure" in html and "Verified effective" in html
     assert [e.version for e in s4.changelog] == [1, 2, 3, 4]
+
+
+def test_s1_hold_left_in_progress_is_verified_at_close_d021(tmp_cases):
+    """Live run 7 Dec (CASE-007): the batch hold was only in_progress at v3. At v4 the team says it is
+    holding: A3 sets verified_effective in one step (D-021, session 7), the history records both
+    steps, and the report shows them. No false "progress but no status changed" warning."""
+    plans = [{"new_actions": [dict(HOLD, focus_related=False)], "changes": [], "no_action_reasons": [],
+              "stakeholders": [{"name": "Customers in DE", "type": "external", "acme_contact": "Tom Weber (Customer Care)"}]}]
+    a = pipeline.load_agents(use_stubs=True)
+    a3_client, a5_client = A3Fake(*plans), A5Fake()
+    a.a3 = lambda s, t: a3.run(s, t, client=a3_client)
+    a.a5 = lambda s, t, p: a5.run(s, t, p, client=a5_client)
+    a.render = render.render_pdf
+
+    def narrative(v, closed=False):
+        n = {"executive_summary": f"Summary {v}.", "situation": f"Situation {v}."}
+        n.update({"changes_summary": f"Changes {v}."} if v > 1 else {})
+        n.update({"closure_summary": "Closed; open actions and reopen conditions listed."} if closed else {})
+        return n
+
+    a5_client.outputs += [narrative(1), NO_ISSUES]
+    r1 = pipeline.run_turn(_user_text(1), agents=a)
+    case, hold = r1.case_id, r1.state.actions[0].action_id
+    a3_client.outputs.append({"new_actions": [], "stakeholders": [], "no_action_reasons": [], "no_change_reason": "lab result only",
+                              "changes": []})
+    a5_client.outputs += [narrative(2), NO_ISSUES]
+    assert pipeline.run_turn(_user_text(2), case_id=case, agents=a).error is None
+    a3_client.outputs.append({"new_actions": [], "stakeholders": [], "no_action_reasons": [], "changes": [
+        {"action_id": hold, "new_status": "in_progress", "result_evidence_source_ids": ["U-01"], "reason": "User: Luca is setting up the hold"}]})
+    a5_client.outputs += [narrative(3), NO_ISSUES]
+    assert pipeline.run_turn(_user_text(3), case_id=case, agents=a).error is None
+    a3_client.outputs.append({"new_actions": [], "stakeholders": [], "no_action_reasons": [], "changes": [
+        {"action_id": hold, "new_status": "verified_effective", "result_evidence_source_ids": ["U-01"],
+         "reason": "User: the batch B hold is holding, no new smoke or fire reports in the past 5 days"}]})
+    a5_client.outputs += [narrative(4, closed=True), NO_ISSUES]
+    r4 = pipeline.run_turn(_user_text(4), case_id=case, agents=a)
+    assert r4.error is None and r4.version == 4
+
+    s4 = CaseState.model_validate_json((tmp_cases / case / "state_v4.json").read_text(encoding="utf-8"))
+    h = s4.action(hold)
+    assert h.status == "verified_effective"
+    assert [(x.version, x.to) for x in h.status_history] == [(1, "proposed"), (3, "in_progress"), (4, "completed"), (4, "verified_effective")]
+    assert not any("reports progress" in i.problem for i in s4.qa.issues if i.target == "A3")
+    html = render.render_html(s4)
+    sec7 = _between(html, 'id="sec-7"', 'id="sec-8"')  # "What changed", the ID is a link
+    assert f'href="#ref-{hold}">{hold}</a> in_progress → completed: Completed (reported together with its result)' in sec7
+    assert f'href="#ref-{hold}">{hold}</a> completed → verified_effective: User: the batch B hold is holding' in sec7
