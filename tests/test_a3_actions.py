@@ -489,7 +489,8 @@ def test_verified_only_after_completed_in_an_earlier_version(state):
     s3 = _next_turn(_with_hold(state), 3, "The warehouse hold on batch PCX-2609-B is done.", "U-03")
     jump = plan(changes=[{"action_id": "ACT-004", "new_status": "verified_effective", "result_evidence_source_ids": ["U-03"],
                           "reason": "User: hold done", "focus_related": True}])
-    assert any("ACT-004: 'verified_effective' only after the action was 'completed'" in x for x in hard(jump, s3))
+    assert any("ACT-004: 'verified_effective' needs the action to be under way before this version" in x
+               and "it was 'proposed'" in x for x in hard(jump, s3))
 
 
 def test_s1_status_path_turn_3_completed_then_turn_4_verified(state):
@@ -513,6 +514,152 @@ def test_s1_status_path_turn_3_completed_then_turn_4_verified(state):
     hold = actions4[0]
     assert hold.status == "verified_effective" and hold.result_evidence_source_ids == ["U-03", "U-04"]
     assert [(h.version, h.to) for h in hold.status_history] == [(2, "proposed"), (3, "completed"), (4, "verified_effective")]
+
+
+# ---------------------------------------------------------------- session 7: D-020 / D-021 (live S1 run, CASE-007)
+
+TURN3_TEXT = ("Update from the team: the warehouse hold on batch PCX-2609-B is done — Luca confirmed 3,000 units are now "
+              "held in Frankfurt. The holding statement is live on social media and the DE retailer has been contacted.")
+TURN4_TEXT = ("Lab has finished testing batch PCX-2609-A — all 5 samples are within spec. The batch B hold is holding, "
+              "no new smoke or fire reports in the past 5 days, ticket heat complaints are back to baseline. Please close the case.")
+
+
+def _team_turn(state, version, text, source_id):
+    """D-020: A1 registers the crisis team's own update as a company record (origin user_text)."""
+    s = state.model_copy(deep=True)
+    s.version = version
+    s.turn_input = TurnInput(intent="ACTION_UPDATE", user_text=text)
+    s.sources.append(Source(source_id=source_id, title=f"Team update, turn {version}", origin="user_text",
+                            category="company_record", time_relevance="current", added_in_version=version))
+    return s
+
+
+def _merge(state, p):
+    """Like A0's merge_a3: the plan's actions replace the register entries."""
+    _, actions, problems = build(p, state)
+    assert problems == []
+    merged = state.model_copy(deep=True)
+    by_id = {a.action_id: a for a in actions}
+    merged.actions = [by_id.pop(a.action_id, a) for a in merged.actions] + list(by_id.values())
+    return merged
+
+
+def _hold_in_progress_at_v3(state):
+    """What the live run left: the batch-B hold moved to in_progress in v3."""
+    s3 = _team_turn(_with_hold(state), 3, "Luca is setting up the hold in Frankfurt.", "U-03")
+    return _merge(s3, plan(changes=[{"action_id": "ACT-004", "new_status": "in_progress", "result_evidence_source_ids": ["U-03"],
+                                     "reason": "Team: Luca is setting up the hold"}]))
+
+
+@pytest.mark.parametrize("reason, flagged", [
+    ("Team: Luca confirmed 3,000 units are now held in Frankfurt", True),
+    ("Team: the warehouse hold on batch PCX-2609-B is done", True),
+    ("Team: the DE retailer has been contacted", True),
+    ("Team: the holding statement is live on social media", True),
+    ("Team: Luca is setting up the hold; it is not in place yet", False),
+    ("Team: the hold is being set up in Frankfurt", False),
+])
+def test_d020_done_reported_as_in_progress_is_hard(state, reason, flagged):
+    s3 = _team_turn(_with_hold(state), 3, TURN3_TEXT, "U-03")
+    p = plan(changes=[{"action_id": "ACT-004", "new_status": "in_progress", "result_evidence_source_ids": ["U-03"], "reason": reason}])
+    problems = [x for x in hard(p, s3, s3.turn_input) if "moved to 'in_progress', but the reason says it is done" in x]
+    assert bool(problems) is flagged
+    if flagged:
+        assert "a hold that is in place is completed" in problems[0]
+
+
+def test_d020_turn3_updates_become_completed_with_a_company_record(state):
+    """v3 as expected: hold, statement and retailer reply completed, citing the team update (company record)."""
+    s3 = _team_turn(_with_hold(state), 3, TURN3_TEXT, "U-03")
+    p = plan(changes=[
+        {"action_id": "ACT-004", "new_status": "completed", "result_evidence_source_ids": ["U-03"],
+         "reason": "Team: Luca confirmed 3,000 units are now held in Frankfurt"},
+        {"action_id": "ACT-002", "new_status": "completed", "result_evidence_source_ids": ["U-03"],
+         "reason": "Team: the holding statement is live on social media"}])
+    assert hard(p, s3, s3.turn_input) == []
+    assert not any("reports progress" in w for w in soft(p, s3))
+
+
+def test_d021_in_progress_hold_reported_working_is_verified_with_both_steps(state):
+    """The live-run case: hold in_progress since v3; v4 'is holding, no new reports in 5 days'."""
+    s4 = _team_turn(_hold_in_progress_at_v3(state), 4, TURN4_TEXT, "U-04")
+    p = plan(changes=[{"action_id": "ACT-004", "new_status": "verified_effective", "result_evidence_source_ids": ["U-04"],
+                       "reason": "Team: the batch B hold is holding, no new smoke or fire reports in the past 5 days"}])
+    assert hard(p, s4, s4.turn_input) == []
+    _, actions, _ = build(p, s4)
+    kept, notes = a3.finalize(actions, s4)
+    hold = kept[0]
+    assert notes == [] and hold.status == "verified_effective" and "U-04" in hold.result_evidence_source_ids
+    assert [(h.version, h.from_, h.to) for h in hold.status_history] == [
+        (2, None, "proposed"), (3, "proposed", "in_progress"), (4, "in_progress", "completed"), (4, "completed", "verified_effective")]
+    assert hold.status_history[2].reason.startswith("Completed (reported together with its result): Team: the batch B hold")
+
+
+def test_d021_completed_hold_reported_working_is_verified_in_one_step(state):
+    s3 = _team_turn(_with_hold(state), 3, TURN3_TEXT, "U-03")
+    s3 = _merge(s3, plan(changes=[{"action_id": "ACT-004", "new_status": "completed", "result_evidence_source_ids": ["U-03"],
+                                   "reason": "Team: 3,000 units are now held"}]))
+    s4 = _team_turn(s3, 4, TURN4_TEXT, "U-04")
+    p = plan(changes=[{"action_id": "ACT-004", "new_status": "verified_effective", "result_evidence_source_ids": ["U-04"],
+                       "reason": "Team: the hold is holding"}])
+    assert hard(p, s4, s4.turn_input) == []
+    hold = build(p, s4)[1][0]
+    assert [(h.version, h.to) for h in hold.status_history][-2:] == [(3, "completed"), (4, "verified_effective")]
+
+
+@pytest.mark.parametrize("text", [
+    "The batch B hold is holding.",
+    "No new smoke or fire reports in the past 5 days.",
+    "Ticket heat complaints are back to baseline.",
+])
+def test_d021_result_over_time_without_verification_is_hard(state, text):
+    s4 = _team_turn(_hold_in_progress_at_v3(state), 4, text, "U-04")
+    p = plan(changes=[{"action_id": "ACT-002", "reason": "focus evaluated", "focus_related": True}])
+    problems = [x for x in hard(p, s4, s4.turn_input) if "no containment action became verified" in x]
+    assert len(problems) == 1 and "ACT-004 'Warehouse hold on batch PCX-2609-B" in problems[0] and "(in_progress)" in problems[0]
+
+
+def test_d021_check_is_quiet_without_a_result_over_time_or_a_candidate(state):
+    s4 = _team_turn(_hold_in_progress_at_v3(state), 4, TURN3_TEXT, "U-04")  # turn-3 wording: no result over time
+    p = plan(changes=[{"action_id": "ACT-002", "reason": "focus evaluated", "focus_related": True}])
+    assert not any("no containment action became verified" in x for x in hard(p, s4, s4.turn_input))
+    s3 = _team_turn(_with_hold(state), 3, TURN4_TEXT, "U-03")  # hold only proposed: nothing can be verified yet
+    assert not any("no containment action became verified" in x for x in hard(p, s3, s3.turn_input))
+
+
+def test_retry_turns_in_progress_into_completed(state):
+    s3 = _team_turn(_with_hold(state), 3, TURN3_TEXT, "U-03")
+    wrong = plan(changes=[{"action_id": "ACT-004", "new_status": "in_progress", "result_evidence_source_ids": ["U-03"],
+                           "reason": "Team: Luca confirmed 3,000 units are now held in Frankfurt"}])
+    right = plan(changes=[{"action_id": "ACT-004", "new_status": "completed", "result_evidence_source_ids": ["U-03"],
+                           "reason": "Team: Luca confirmed 3,000 units are now held in Frankfurt"}])
+    client = FakeClient(wrong, right)
+    out = a3.run(s3, s3.turn_input, client=client)
+    assert len(client.calls) == 2 and "D-020" in client.calls[1]["messages"][-1]["content"]
+    assert [a.status for a in out.actions] == ["completed"]
+
+
+def test_model_insisting_after_the_retry_keeps_its_plan_with_a_warning(state):
+    s4 = _team_turn(_hold_in_progress_at_v3(state), 4, TURN4_TEXT, "U-04")
+    unchanged = plan(changes=[{"action_id": "ACT-002", "new_status": "completed", "result_evidence_source_ids": ["U-04"],
+                               "reason": "Team: statement done"}])
+    out = a3.run(s4, s4.turn_input, client=FakeClient(unchanged, unchanged))
+    assert [(a.action_id, a.status) for a in out.actions] == [("ACT-002", "completed")]
+    assert any("no containment action became verified" in w for w in out.warnings)
+
+
+def test_revise_run_sees_this_versions_moves_and_cannot_verify_them_again(state):
+    """A4 revise: A3 runs again on a register that already holds its first run's changes."""
+    s3 = _team_turn(_with_hold(state), 3, TURN3_TEXT, "U-03")
+    first = _merge(s3, plan(changes=[{"action_id": "ACT-004", "new_status": "completed", "result_evidence_source_ids": ["U-03"],
+                                      "reason": "Team: 3,000 units are now held"}]))
+    again = plan(changes=[{"action_id": "ACT-002", "reason": "focus evaluated", "focus_related": True}])
+    assert not any("reports progress" in w for w in soft(again, first))  # the false alarm of the live run
+    jump = plan(changes=[{"action_id": "ACT-004", "new_status": "verified_effective", "result_evidence_source_ids": ["U-03"],
+                          "reason": "Team: hold done"}])
+    assert any("it was 'proposed'" in x for x in hard(jump, first, first.turn_input))
+    kept, notes = a3.finalize(build(jump, first)[1], first)
+    assert kept == [] and "not applied (not allowed)" in notes[0]
 
 
 def test_handle_in_public_draft_is_hard_but_internal_is_fine(state):
