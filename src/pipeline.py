@@ -461,7 +461,11 @@ def run_turn(
             return state.model_copy(deep=True)
 
         def run_a1() -> None:
-            out = _as(A1Output, agents.a1(snapshot(), turn))
+            # A1 always gets the file paths. `turn` is state.turn_input, whose attachments become
+            # U-xx IDs after A1's first run (D-009 below); an A4 revise of A1 then tried to open
+            # "U-01" (FileNotFoundError, live S1 CASE-013).
+            a1_turn = turn.model_copy(update={"attachments": list(saved)})
+            out = _as(A1Output, agents.a1(snapshot(), a1_turn))
             merge_a1(state, out, merge_issues)
             # D-009: attachments = file paths in, U-xx IDs out
             ids = {s.file: s.source_id for s in state.sources if s.file in saved}

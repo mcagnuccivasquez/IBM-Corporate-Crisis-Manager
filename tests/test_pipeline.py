@@ -262,6 +262,36 @@ def test_a3_warnings_only_from_latest_run_after_revise():
     assert "warning from A3 run 2" in problems and "warning from A3 run 1" not in problems
 
 
+def test_a1_revise_gets_file_paths_not_source_ids(tmp_cases, tmp_path):
+    """Live S1 CASE-013: A4 sent A1 back on a turn with an image; A1's second run got 'U-01'
+    (the ID that replaced the path after its first run) and failed with FileNotFoundError."""
+    img = tmp_path / "pcx100_smoke_post.png"
+    img.write_bytes(b"\x89PNG\r\n\x1a\n")
+    seen, calls = [], {"a4": 0}
+
+    def a1_paths(state, turn):
+        seen.append(list(turn.attachments))
+        out = stubs.a1(state, turn)
+        src = {"source_id": "U-09", "title": "Screenshot of the post", "origin": "user_upload",
+               "file": turn.attachments[0], "category": "incident_evidence", "time_relevance": "current",
+               "added_in_version": state.version}
+        return out.model_copy(update={"sources": [*out.sources, A1Output.model_validate({"sources": [src]}).sources[0]]})
+
+    def a4_revise_a1_once(state, turn):
+        calls["a4"] += 1
+        out = stubs.a4(state, turn)
+        if calls["a4"] == 1:
+            out.qa.verdict = "REVISE"
+            out.qa.issues = [i.model_copy(update={"blocking": False}) for i in out.qa.issues] + [
+                out.qa.issues[0].model_copy(update={"target": "A1", "item_id": None, "blocking": True,
+                                                    "problem": "fix the evidence"})]
+        return out
+
+    r = pipeline.run_turn(TEXT_V1, [img], agents=agents(a1=a1_paths, a4=a4_revise_a1_once))
+    assert r.error is None and len(seen) == 2
+    assert seen[0] == seen[1] and seen[1][0].endswith("pcx100_smoke_post.png")
+
+
 def test_mutated_invalid_agent_output_is_caught():
     """An agent that edits a model after creation bypasses validators; the pipeline re-validates."""
     def a1_sloppy(state, turn):
