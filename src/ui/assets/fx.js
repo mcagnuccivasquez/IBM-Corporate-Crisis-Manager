@@ -1,4 +1,4 @@
-/* Shared page effects: scroll reveal, count-up numbers, card tilt + light, cursor dot,
+/* Shared page effects: scroll reveal, count-up numbers, card tilt + light,
    and in-app navigation links. Safe to run many times (Streamlit re-renders pages). */
 (function () {
   const W = window;
@@ -45,20 +45,6 @@
     });
     card.addEventListener("mouseleave", () => { card.style.setProperty("--rx", "0deg"); card.style.setProperty("--ry", "0deg"); });
   });
-
-  // --- cursor dot (created once per browser tab) -----------------------------------
-  if (!W.__acmeCursor && !reduce && W.matchMedia("(pointer: fine)").matches) {
-    const dot = document.createElement("div");
-    dot.id = "acme-cursor";
-    document.body.appendChild(dot);
-    let x = -100, y = -100, tx = -100, ty = -100;
-    W.addEventListener("mousemove", (e) => { tx = e.clientX; ty = e.clientY; dot.classList.add("on");
-      dot.classList.toggle("big", !!e.target.closest("a, button, .acme-card, .acme-node, [data-nav]")); }, { passive: true });
-    document.addEventListener("mouseleave", () => dot.classList.remove("on"));
-    const loop = () => { x += (tx - x) * 0.22; y += (ty - y) * 0.22; dot.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`; requestAnimationFrame(loop); };
-    loop();
-    W.__acmeCursor = dot;
-  }
 
   // --- in-app navigation: <a data-nav="crisis-manager"> clicks the matching top-nav link
   document.querySelectorAll("[data-nav]:not([data-navfx])").forEach((a) => {
