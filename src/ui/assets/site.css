@@ -194,15 +194,6 @@ body:has(.acme-fullbleed) #acme-sakura .sk-tree { opacity: .42; }
 }
 @keyframes acmeRibbon { from { transform: translateX(-6%) rotate(-8deg); } to { transform: translateX(6%) rotate(-4deg); } }
 
-/* custom cursor dot (fx.js) */
-#acme-cursor {
-  position: fixed; top: 0; left: 0; width: 12px; height: 12px; border-radius: 50%; pointer-events: none; z-index: 2147483000;
-  background: var(--grad); box-shadow: 0 0 0 2px rgba(255,255,255,.9); transform: translate(-50%, -50%);
-  transition: width .3s var(--ease), height .3s var(--ease), opacity .3s; opacity: 0;
-}
-#acme-cursor.on { opacity: .9; }
-#acme-cursor.big { width: 44px; height: 44px; opacity: .25; }
-
 @media (prefers-reduced-motion: reduce) {
   .reveal { opacity: 1; transform: none; transition: none; }
   .acme-flow, .acme-ribbon { animation: none; }
