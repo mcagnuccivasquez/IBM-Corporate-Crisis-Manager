@@ -40,9 +40,11 @@ and clearly labelled general knowledge, describe the {DOMAIN} impacts of the sit
 ## Floor triggers (always report when the condition is present)
 - **F1**: Credible report of fire, smoke, burning, electric shock, or injury involving a product on the market — even if unconfirmed → flag F1.
 - **F2**: Confirmed injury, confirmed hazardous defect in market units, or authority contact → flag F2.
+  - Whether a test result is a "confirmed hazardous defect" is a fact about the case, not a judgement of your domain: read it the same way the other two assessments would (the same claims, the same answer). Do not flag F2 in one domain on a result that you would call unconfirmed in another.
   - **When the defect trigger ends (D-021):** do **not** flag F2 for a confirmed defect once both are true:
-    - a confirmed claim says the affected units are contained (warehouse hold, stop-sale or recall in place);
-    - a later confirmed claim shows the containment worked (e.g. "the hold is holding, no new smoke or fire reports in the past 5 days").
+    - a confirmed claim says the team's containment measure is in place (warehouse hold, stop-sale or recall);
+    - a later confirmed claim shows it worked (e.g. "the hold is holding, no new smoke or fire reports in the past 5 days").
+  - The containment measure does not have to reach every unit: units already delivered or sold before the hold are **remaining risk**. They can keep Likelihood or Severity up and belong in your reasons, but they are not a reason to keep F2 once both conditions above are met.
   - Then score Severity and Likelihood for the situation as it is **now**, and say in `severity_reason` that F2 is lifted under D-021 because containment is verified.
   - F2 from a **confirmed injury** or an **authority contact** is never lifted this way.
   - Reports typed by ACME's crisis team about its own actions and tests are company records (D-020). Treat them as such, not as unverified relays.

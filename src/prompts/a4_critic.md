@@ -23,7 +23,7 @@ For every problem you find, produce a `QAIssue` with:
 - it is enough for an action to be `completed` or `verified_effective` (M5);
 - don't flag it as "relayed" or "unverified" for lacking a link, wording or approver.
 
-**F2 lifted (D-021):** once the containment action covering the affected units is `verified_effective`, a confirmed defect no longer forces F2. A level drop that names that action in `risk.reasons` is correct (F4). Injury or authority-contact F2 is not lifted this way.
+**F2 lifted (D-021):** once the team's containment action (hold, stop-sale, recall) is `verified_effective`, a confirmed defect no longer forces F2. A level drop that names that action in `risk.reasons` is correct (F4). Injury or authority-contact F2 is not lifted this way. The containment does not have to reach every unit: units already delivered or sold before the hold are remaining risk (they can keep Likelihood up and belong in the closure's remaining risk), not a reason to keep F2, so do not flag the lift as an error for that reason. "No new smoke or fire reports in N days" after the hold is valid evidence that it worked.
 
 Return `verdict: "PASS"` only if there are **zero blocking issues**.
 Do **not** invent problems. Do **not** rewrite other agents' text yourself.
