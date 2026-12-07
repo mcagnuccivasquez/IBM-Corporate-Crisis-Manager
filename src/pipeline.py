@@ -25,6 +25,7 @@ import importlib
 import json
 import logging
 import os
+import re
 import shutil
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -288,6 +289,35 @@ A4_CHANGELOG_NOTE = ("(Provisional: built by A0 for QA. The written summary is a
                      "judge M6 on risk.reasons and these change lists.)")
 
 
+# D-021 in code (2026-12-07, director decision): the F2 defect trigger ends once the containment is
+# verified_effective. The A2 prompts say so, but one lens (economic) still kept F2 in 2 live S1 runs of
+# 3 and the case closed at Critical. When a containment action is verified_effective AND at least 2 of
+# the 3 lenses already lift F2, the remaining lens's F2 is ignored by the risk engine. Injury or
+# authority-contact F2 is never lifted by the lenses (a2_common.md), so 2 of 3 is not met for those.
+_CONTAINMENT = re.compile(r"\b(hold|recall\w*|withdraw\w*|quarantin\w*|stop[\s-]+(?:all\s+)?(?:shipments?|sales?|deliver\w*))\b",
+                          re.IGNORECASE)
+D021_MIN_LIFTING = 2
+
+
+def d021_risk_view(state: CaseState) -> tuple[CaseState, str | None]:
+    """The state the risk engine should see, and the reason line when D-021 lifts a leftover F2."""
+    lenses = {d: getattr(state.impacts, d) for d in DOMAINS if getattr(state.impacts, d) is not None}
+    keeping = [d for d, x in lenses.items() if "F2" in x.floor_triggers]
+    if not keeping or len(lenses) - len(keeping) < D021_MIN_LIFTING:
+        return state, None
+    verified = [a.action_id for a in state.actions
+                if a.status == "verified_effective" and _CONTAINMENT.search(a.title)]
+    if not verified:
+        return state, None
+    view = state.model_copy(deep=True)
+    for d in keeping:
+        x = getattr(view.impacts, d)
+        setattr(view.impacts, d, x.model_copy(update={"floor_triggers": [f for f in x.floor_triggers if f != "F2"]}))
+    reason = (f"D-021: F2 lifted: {', '.join(verified)} verified_effective and {len(lenses) - len(keeping)} of "
+              f"{len(lenses)} assessments lift F2 (the {', '.join(keeping)} assessment still flags it)")
+    return view, reason
+
+
 def a4_view(state: CaseState, prev: CaseState | None) -> CaseState:
     """What A4 reviews: this version's draft only. A4 runs before the diff and A5, so the state
     still holds the previous version's report, QA and outlook (A4 flagged them as stale, G2/M6,
@@ -445,7 +475,11 @@ def run_turn(
                     setattr(state.impacts, d, _as(DomainImpact, fut.result()))
 
         def run_risk() -> None:
-            state.risk = _as(Risk, agents.risk(snapshot(), prev))
+            view, d021 = d021_risk_view(snapshot())
+            risk = _as(Risk, agents.risk(view, prev))
+            if d021:
+                risk.reasons.append(d021)
+            state.risk = risk
 
         a3_warnings: list[str] = []
 

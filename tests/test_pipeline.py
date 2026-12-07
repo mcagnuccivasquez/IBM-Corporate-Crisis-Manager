@@ -155,6 +155,75 @@ def test_risk_counts_a3_verified_effective_in_the_same_turn():
     assert any("drop High→Medium allowed" in x and "ACT-002" in x for x in r.state.risk.reasons)
 
 
+def _d021_state(f2_in=("economic",), hold_status="verified_effective", title=None):
+    """State v1 from stubs, with F2 flagged in `f2_in` and ACT-002 (warehouse hold) at `hold_status`."""
+    s = pipeline.run_turn(TEXT_V1, agents=agents()).state.model_copy(deep=True)
+    for d in pipeline.DOMAINS:
+        x = getattr(s.impacts, d)
+        trig = [f for f in x.floor_triggers if f != "F2"] + (["F2"] if d in f2_in else [])
+        setattr(s.impacts, d, x.model_copy(update={"floor_triggers": trig}))
+    a = s.action("ACT-002")
+    a.status = hold_status
+    if title:
+        a.title = title
+    return s
+
+
+def test_d021_lifts_leftover_f2_when_hold_verified_and_two_lenses_lift():
+    """Live S1 CASE-012 v4: hold verified_effective, reputational + legal lift F2, economic keeps it."""
+    from src.risk import compute_risk
+    s = _d021_state()
+    view, why = pipeline.d021_risk_view(s)
+    assert why and "ACT-002" in why and "2 of 3" in why and "economic" in why
+    assert "F2" not in view.impacts.economic.floor_triggers
+    assert "F2" in s.impacts.economic.floor_triggers  # the stored assessment is not rewritten
+    assert compute_risk(view).level != "Critical"
+
+
+@pytest.mark.parametrize("kw", [
+    dict(hold_status="completed"),                          # hold in place but not verified yet (S1 turn 3)
+    dict(f2_in=("economic", "legal_regulatory")),           # only 1 of 3 lenses lifts F2
+    dict(f2_in=pipeline.DOMAINS),                           # nobody lifts (e.g. injury or authority contact)
+    dict(title="Private follow-up with the poster"),        # verified action is not a containment measure
+])
+def test_d021_does_not_lift_f2_otherwise(kw):
+    from src.risk import compute_risk
+    s = _d021_state(**kw)
+    view, why = pipeline.d021_risk_view(s)
+    assert why is None and view is s
+    assert compute_risk(view).level == "Critical"
+
+
+def test_d021_reason_reaches_the_stored_risk(monkeypatch):
+    """run_turn passes the lifted view to the risk engine and records the D-021 reason line."""
+    from src.risk import compute_risk
+    seen = {}
+
+    def a2_f2_economic(state, turn, domain):
+        d = stubs.a2(state, turn, domain)
+        return d.model_copy(update={"floor_triggers": ["F1", "F2"] if domain == "economic" else ["F1"]})
+
+    def a3_verify_hold(state, turn):
+        out = stubs.a3(state, turn)
+        for a in out.actions:
+            if a.action_id == "ACT-002":
+                from src.contracts import ActionStatusChange
+                a.status_history.append(ActionStatusChange(version=state.version, from_=a.status,
+                                                           to="verified_effective", reason="Hold holding"))
+                a.status, a.result_evidence_source_ids = "verified_effective", [state.sources[0].source_id]
+        return out
+
+    def risk_spy(state, prev=None):
+        seen["econ"] = list(state.impacts.economic.floor_triggers)
+        return compute_risk(state, prev)
+
+    r = pipeline.run_turn(TEXT_V1, agents=agents(a2=a2_f2_economic, a3=a3_verify_hold, risk=risk_spy))
+    assert r.error is None
+    assert "F2" not in seen["econ"]
+    assert any(x.startswith("D-021: F2 lifted") for x in r.state.risk.reasons)
+    assert r.state.risk.level == "High"
+
+
 def test_a3_warnings_become_non_blocking_qa_issues():
     """D-015: A3Output.warnings -> QAIssue(target="A3", blocking=False) in the state."""
     def a3_warn(state, turn):
