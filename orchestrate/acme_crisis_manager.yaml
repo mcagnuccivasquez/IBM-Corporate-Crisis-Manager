@@ -1,0 +1,35 @@
+# ACME Crisis Manager as an external agent in IBM watsonx Orchestrate (ADK).
+# The multi-agent pipeline (A0-A5) runs on our server (src/api.py); Orchestrate calls it through
+# the external_chat protocol and shows each agent step in its chain of thought.
+#
+#   1. Replace the two <...> values below (never commit the real token).
+#   2. orchestrate agents import -f orchestrate/acme_crisis_manager.yaml
+#   3. Optional: also import acme_crisis_desk.yaml (a native Orchestrate agent that routes to this one).
+spec_version: v1
+kind: external
+name: acme_crisis_manager
+title: ACME Crisis Manager
+nickname: acme_crisis_manager
+provider: external_chat
+description: >
+  Multi-agent crisis-management assistant for ACME (IBM Use Case 2). Give it incident evidence
+  (a social media post, customer reports, lab results, action updates) in one ongoing chat; it
+  returns a versioned Crisis Management Report with the risk level (Low / Medium / High /
+  Critical) and its reasons, the evidence status of every claim, reputational, economic and
+  legal/regulatory impacts, stakeholders, and a prioritised action plan with owners and timing.
+  Inside: A0 Case Orchestrator, A1 Evidence Analyst, A2a/b/c Impact Assessors, a deterministic
+  risk engine, A3 Action Planner, A4 Critic and Outlook, A5 Report Writer. It drafts and
+  recommends only; it never sends statements, notifications or recalls.
+tags:
+  - crisis-management
+  - risk-assessment
+  - multi-agent
+api_url: "https://<your-api-service>.up.railway.app/chat/completions"
+auth_scheme: BEARER_TOKEN
+auth_config:
+  token: "<ORCHESTRATE_API_KEY>"
+chat_params:
+  stream: true
+config:
+  hidden: false
+  enable_cot: true
