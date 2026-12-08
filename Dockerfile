@@ -29,7 +29,10 @@ ENV ACME_CASES_DIR=/data/cases
 EXPOSE 8501
 
 # Listen on all interfaces and on Railway's port (the local config.toml stays localhost-only).
-CMD python -m streamlit run src/app.py \
-    --server.address=0.0.0.0 \
-    --server.port=${PORT:-8501} \
-    --server.headless=true
+# ACME_SERVICE=api runs the watsonx Orchestrate endpoint (src/api.py) instead of the web app: a
+# second Railway service from the same repo, with its own volume and ORCHESTRATE_API_KEY.
+CMD if [ "$ACME_SERVICE" = "api" ]; then \
+      exec python -m uvicorn src.api:app --host 0.0.0.0 --port ${PORT:-8000} --timeout-keep-alive 75; \
+    else \
+      exec python -m streamlit run src/app.py --server.address=0.0.0.0 --server.port=${PORT:-8501} --server.headless=true; \
+    fi

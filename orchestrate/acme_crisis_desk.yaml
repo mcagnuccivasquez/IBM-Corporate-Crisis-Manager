@@ -1,0 +1,25 @@
+# Optional: a native watsonx Orchestrate agent that hands crisis conversations to the external
+# ACME Crisis Manager (collaborator). Use it if your Orchestrate chat doesn't let you talk to the
+# external agent directly, or to show Orchestrate's own routing in the demo.
+#
+#   orchestrate agents import -f orchestrate/acme_crisis_desk.yaml   (after acme_crisis_manager.yaml)
+#
+# `llm`: any model your Orchestrate instance offers (check with `orchestrate models list`).
+spec_version: v1
+kind: native
+name: acme_crisis_desk
+description: >
+  Front desk for ACME's crisis team. Routes every message about an incident, evidence, an action
+  update, a question about the case or closing the case to the ACME Crisis Manager.
+instructions: >
+  You are the front desk of ACME's crisis-management system. For any message about an incident,
+  new evidence, an action the team took, a question about the current case, or closing the case,
+  call the collaborator agent acme_crisis_manager with the user's message unchanged, and return
+  its answer to the user exactly as it is, including the case ID and the report link. Do not
+  summarise, change or add to its assessment. For greetings, explain in one sentence that the
+  user can describe an incident to start a case.
+llm: watsonx/meta-llama/llama-3-2-90b-vision-instruct
+style: default
+collaborators:
+  - acme_crisis_manager
+tools: []
