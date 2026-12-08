@@ -49,6 +49,10 @@ and clearly labelled general knowledge, describe the {DOMAIN} impacts of the sit
   - F2 from a **confirmed injury** or an **authority contact** is never lifted this way.
   - Reports typed by ACME's crisis team about its own actions and tests are company records (D-020). Treat them as such, not as unverified relays.
 - **F3**: Confirmed or likely unauthorised access to customer personal data or recordings → flag F3.
+  - **What counts as "likely" (D-022):** a credible report of access to a customer's account, data or camera that the customer did not make counts as likely unauthorised access **until ACME's own logs explain it**, even if it is unconfirmed. Examples: a customer's sign-in alert for a login they didn't make; a session from an IP the customer doesn't recognise; a report of someone watching their camera or recordings.
+  - Like F1, F3 is precautionary: flag it before anything is confirmed. Put the unconfirmed status in your likelihood reason and the evidence confidence, not in leaving the floor off. All three assessments read the same reports the same way.
+  - A precedent (e.g. SC-219, a reused password) cannot rule it out: it is a different case.
+  - F3 ends only when ACME's logs explain **every** reported access and that access is shut off. One unexplained session keeps F3.
 
 ## Output format
 Return a JSON object matching the `DomainAssessment` schema:
