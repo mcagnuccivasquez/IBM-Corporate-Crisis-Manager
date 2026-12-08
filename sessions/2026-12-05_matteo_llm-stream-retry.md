@@ -3,10 +3,10 @@
 | Field | Value |
 |---|---|
 | Who | Matteo (A0 owner) |
-| Start → end | 13:50 → … |
+| Start → end | 5 Dec 13:50 → 8 Dec 03:00 (one long session over three days) |
 | Tool / LLM | Claude Code (Opus 5.5) |
-| Working on | A0 foundations: `src/llm.py` |
-| Branch | matteo/llm-stream-retry |
+| Working on | A0 foundations (`llm.py`, `pipeline.py`), Railway deploy, live S1–S3 runs and their fixes (on behalf of teammates where noted), web app features, team guides |
+| Branch | matteo/llm-stream-retry, then one branch per fix (PRs #20, #22–#27, #29–#37) |
 | Goal | Retry a Claude call when the connection drops while the answer is streaming, instead of failing the whole turn |
 
 ## Log
@@ -42,20 +42,41 @@
 - 12-07 · Extra features for the presentation (director decision: read-only views, no new AI calls before the freeze). (1) Case timeline: sidebar button on the Crisis Manager opens a dialog (src/ui/timeline.py): step chart of the risk level per version (status colours + level labels, hover tooltip with the team message and action moves, table tab), per-version lines, action status grid. (2) Test results page (src/scorecard.py + pages.test_results, new nav tab): matches saved cases to S1–S3 by the turn messages and checks the must-haves per turn (risk level, floors, hold completed/verified, F4 named, case open/closed, misleading + duplicate_of, no hold on S3); latest runs: S1 CASE-015 12/12, S2 CASE-011 5/6 (no F3 in turn 1, known), S3 CASE-010 5/5; earlier runs show the fixed failures. +7 tests; 505 passed, 2 skipped. Branch `matteo/timeline-scorecard`
 - 12-08 · PR #35 merged. D-022 (director decision, §6): F3 "likely" = a credible report of account/data/camera access the customer didn't make, until ACME's logs explain it (precautionary like F1; precedent can't rule it out; ends only when every reported access is explained and shut off). Cause: CASE-011 S2 turn 1, all three lenses left F3 off as "not shown to be likely", while S2/turn_1_expected.md requires it. Edited PROJECT.md §6 + decision log, `a2_common.md` (Junda, on his behalf), `a4_critic.md` (Alibek, on his behalf: missing F3 on such a report = blocking M1). Branch `matteo/f3-likely`
 - 12-08 · PR #36 merged; live S2 CASE-016 6/6. UI polish (branch `matteo/ui-polish`): (1) Stop button: a turn now runs in a background thread (crisis_manager.py ActiveRun) and the page polls it; Stop sets a cancel event that run_turn checks between steps and llm.call_structured on every streamed event (TurnCancelled, a BaseException so agent fallbacks can't swallow it; contextvar copied into the A2 threads). A stopped turn saves no version; a stopped new case's folder is removed (only the one this turn created). Burst animation (stop_fx.html). Bonus: leaving the page mid-run no longer kills the run; elapsed time in the progress label; chat input disabled while running. (2) Label font: Syncopate (wide luxury-tech) replaces IBM Plex Mono for uppercase labels/eyebrows/intro wordmark (`--label` in site.css; theme.eyebrow()); mono kept for data/code. (3) Page-change loader (loader.html): logo + 3-frame ninja slices a report folder, reports fall; shows on a click to another page, hides on theme.page_ready() (min 1.45 s = one cycle, max 9 s). Fixed: theme._armor_svgs was swapping the <svg> inside the loader script. +6 tests (llm stop mid-stream / before call / not an Exception; pipeline stop in A2 threads on a new case, stop on an existing case keeps versions, unset signal). Browser-checked with slowed stub agents on a scratch cases dir: stop in 1.3 s, nothing saved; v2 saved while away on another page; loader 1.45 s.
+- 12-08 · PR #37 merged. Team guides for the final presentation: 5 PDFs in `docs/team_guides/` (Matteo A0, Giacomo A1, Junda A2, Serdar A3+A5, Alibek A4+QA), 14–15 pages each (limit 30). Part 1 shared (problem, users, why this workflow, workflow, contract + risk method, every agent, code features, tests + live runs, 16 bugs and fixes, IBM presentation tips, Q&A); Part 2 personal deep dive + their part of the talk + targeted questions. Facts from PROJECT.md, agent specs, session logs and saved runs (CASE-015 scores). Generated with Chromium from HTML (generator kept outside the repo). Not committed
 
 ## Summary
+Started as a one-line `llm.py` fix and became the run-up to the final. The app is deployed on Railway; all three scenarios run live end to end and pass the scenario checks (S1 12/12 CASE-015, S2 6/6 CASE-016, S3 5/5 CASE-010). Each live failure was traced to its cause and fixed, with a test that fails without the fix. Director decisions D-018 to D-022 recorded. The app gained a Case timeline, a Test results page, a Stop button, a page-change loading screen and a new label font. Five team guides were written for the presentation (sent to the team, not committed). 511 tests pass, 2 skipped.
 
 ## Done
-- 
+- `llm.py`: reconnect when a stream drops mid-answer (PR #20); stop signal checked on every streamed event (PR #37)
+- Railway deploy (D-018): Dockerfile, libatomic1, stub fixtures in the image (PRs #22–#24)
+- A0: `added_in_version` set in the merge (#25); A4 sees this version's draft (`a4_view`) and risk recomputed after A3 (#29); D-021 enforced in code (#33); A1 revise gets file paths (#34); stop/cancel in `run_turn` (#37)
+- On behalf of teammates (logged, credited): A1 five fixes + added_in_version (Giacomo, #26/#27); D-020/D-021 in `a2_common.md` (Junda) and `a4_critic.md` (Alibek) (#29, #31, #33); use-vs-mention banned-phrase check in `checks.py` (Serdar, #32); D-022 in `a2_common.md` + `a4_critic.md` (#36)
+- Reviewed and merged Serdar's PRs #21 (A3 multi-turn + A5 PDF redesign) and #28 (A3 D-020/D-021)
+- Decisions: D-018 Railway, D-019 report numbering, D-020 team updates, D-021 F2 lift, D-022 F3 "likely"
+- Live runs: CASE-007, 008, 009, 010, 011, 012, 013, 015, 016 (≈ $20 total); demo cases: CASE-015 (S1), CASE-016 (S2), CASE-010 (S3)
+- UI: cursor dot removed (#30); Case timeline + Test results scorecard (#35); Stop button, Syncopate labels, loading screen, background runs (#37)
+- Team guides (5 PDFs, 14–15 pages) in `docs/team_guides/`, sent to the team, not committed
 
 ## Not done / blockers
-- 
+- Stop button not yet tried with the real agents (tested with slowed stubs only); one live check before the demo is advised
+- CASE-015 v2 still ends with an A4 REVISE (2 blocking notes: stock-count wording; ACT-009 needs CEO + Legal as approvers); harmless for the demo but visible in its Appendix C
+- Railway storage resets on each deploy: no saved cases there; Test results page empty on Railway
+- STATUS.md open questions 1–3 (watsonx Orchestrate, API keys, demo script owner) still open
 
 ## Next steps (for whoever picks this up)
-- 
+- Rehearse the talk with the team guides; demo from localhost on the C: drive with CASE-015 / 016 / 010
+- Optional live check: one real turn with Stop pressed after ~10 s
+- After the final: watsonx Orchestrate port as the proposed next step (D-007 open question)
 
 ## Files touched
-- 
+- Foundations / A0: `src/llm.py`, `src/pipeline.py`, `src/app.py`, `src/scorecard.py`
+- UI: `src/ui/crisis_manager.py`, `pages.py`, `theme.py`, `timeline.py`, `assets/` (`fx.js`, `home.html`, `intro.html`, `loader.html`, `site.css`, `stop_fx.html`, `workflow.html`)
+- Deploy: `Dockerfile`, `.dockerignore`, `railway.json`, `requirements.txt`, `README.md`
+- Docs: `PROJECT.md` (§5, §6, §7, §12: D-018–D-022), this session file, `STATUS.md`
+- Teammates' files, on their behalf: `src/agents/a1_evidence.py`, `src/prompts/a1_evidence.md` (Giacomo); `src/prompts/a2_common.md` (Junda); `src/agents/a4_critic.py`, `src/prompts/a4_critic.md` (Alibek); `src/report/checks.py` (Serdar)
+- Tests: `test_llm.py`, `test_pipeline.py`, `test_app.py`, `test_scorecard_timeline.py`, `test_a1_evidence.py`, `test_a4_critic.py`, `test_a5_narrative.py`
+- Not committed: `docs/team_guides/*.pdf`
 
 ## Needs director review
-- 
+- None open: D-018 to D-022 were decided by Matteo (director) during the session and are recorded in PROJECT.md §12. Owners informed of edits to their files: Giacomo (A1), Junda (A2 prompt), Alibek (A4), Serdar (checks.py)
