@@ -1,0 +1,180 @@
+<!-- Page-change loading screen (theme.apply_global). A 3-frame "game load screen": a ninja
+     faces a report folder (1), slashes through it (2), the halves part and the reports fall (3).
+     The overlay is built on document.body once per browser tab, so it survives Streamlit
+     redraws. It shows on a click on a link to another page of the app and hides when the new
+     page calls theme.page_ready() (at least one full cycle, so the cut and the fall always play; at most MAX_MS). -->
+<span class="acme-loader-boot" hidden></span>
+<script>
+(function () {
+  if (window.acmeLoader) return;
+  const LOGO = "{{LOGO}}";
+  const CYCLE_MS = 1500, MIN_MS = 1450, MAX_MS = 9000, FLAG = "acmeLoading";
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const NINJA = (o) => `
+    <g class="nj" stroke="#14213d" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <path d="${o.tail}" stroke="#e07aa5" stroke-width="3.2"/>
+      <path d="${o.tail2}" stroke="#f2a7c3" stroke-width="2.4"/>
+      <path d="${o.legs}" stroke-width="8.5"/>
+      <path d="${o.torso}" stroke-width="15"/>
+      <path d="${o.sash}" stroke="#e07aa5" stroke-width="15" stroke-dasharray="3.5 40"/>
+      <path d="${o.arm}" stroke-width="7.5"/>
+      <circle cx="${o.hx}" cy="${o.hy}" r="11.5" fill="#14213d" stroke="none"/>
+      <rect x="${o.hx - 2}" y="${o.hy - 3.5}" width="12" height="5" rx="2.5" fill="#fff" stroke="none"/>
+      <circle cx="${o.hx + 6}" cy="${o.hy - 1}" r="1.6" fill="#14213d" stroke="none"/>
+      <path d="${o.blade}" stroke="#dfe6f3" stroke-width="3"/>
+      <path d="${o.blade}" stroke="#ffffff" stroke-width="1" />
+      <path d="${o.hilt}" stroke="#e07aa5" stroke-width="5"/>
+    </g>`;
+
+  const FOLDER = `
+    <g>
+      <path d="M150 64 h26 l7 -8 h37 v92 h-70 z" fill="#1f4f8a"/>
+      <rect x="157" y="50" width="52" height="64" rx="3" fill="#fff" stroke="#c9d6ec" transform="rotate(-5 183 82)"/>
+      <rect x="161" y="56" width="52" height="64" rx="3" fill="#fff" stroke="#c9d6ec" transform="rotate(4 187 88)"/>
+      <path d="M144 80 h82 l-5 68 h-72 z" fill="url(#lfFront)"/>
+      <rect x="166" y="96" width="38" height="13" rx="3" fill="#fff" opacity=".92"/>
+      <path d="M171 102.5 h28" stroke="#2f6fb5" stroke-width="2" stroke-linecap="round"/>
+    </g>`;
+
+  const PAPER = (x, dx, r, d) => `
+    <g class="lf-paper" style="--dx:${dx}px;--r:${r}deg;animation-delay:${d}ms">
+      <rect x="${x}" y="104" width="22" height="28" rx="2" fill="#fff" stroke="#b9c8e4"/>
+      <path d="M${x + 4} 112 h14 M${x + 4} 117 h11 M${x + 4} 122 h13" stroke="#8fa6cf" stroke-width="1.6" stroke-linecap="round"/>
+    </g>`;
+
+  // the tag is written <${"svg"}> so theme._armor_svgs (which swaps out every <svg> in
+  // st.html, scripts included) leaves this template alone
+  const SCENE = `
+  <${"svg"} viewBox="0 0 320 180" class="lf-scene" aria-hidden="true">
+    <defs>
+      <linearGradient id="lfFront" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b7cc4"/><stop offset="1" stop-color="#2f6fb5"/></linearGradient>
+      <linearGradient id="lfSlash" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2f6fb5" stop-opacity="0"/><stop offset=".35" stop-color="#8b7cdc"/><stop offset=".7" stop-color="#e07aa5"/><stop offset="1" stop-color="#e07aa5" stop-opacity="0"/></linearGradient>
+      <clipPath id="lfTop"><polygon points="120,20 250,20 250,175 120,38"/></clipPath>
+      <clipPath id="lfBot"><polygon points="120,38 250,175 120,175"/></clipPath>
+    </defs>
+    <ellipse cx="160" cy="152" rx="150" ry="5" fill="#14213d" opacity=".07"/>
+
+    <!-- frame 1: ready -->
+    <g class="lf-f lf-f1">
+      ${FOLDER}
+      ${NINJA({hx: 74, hy: 74,
+        tail: "M64 70 C52 66 46 74 34 68", tail2: "M64 73 C54 74 48 82 38 80",
+        torso: "M72 88 L66 113", sash: "M72 88 L66 113",
+        legs: "M66 113 L50 128 L44 148 M66 113 L86 127 L94 148",
+        arm: "M72 93 L88 86 L97 73",
+        hilt: "M95 76 L100 69", blade: "M100 69 L66 26"})}
+    </g>
+
+    <!-- frame 2: the cut -->
+    <g class="lf-f lf-f2">
+      ${FOLDER}
+      <path d="M118 34 L250 170" stroke="url(#lfSlash)" stroke-width="9" stroke-linecap="round" opacity=".9"/>
+      <path d="M126 44 L244 164" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>
+      <g stroke="#8b7cdc" stroke-linecap="round" opacity=".45">
+        <path d="M150 92 H226" stroke-width="2"/><path d="M128 108 H222" stroke-width="2"/><path d="M160 124 H228" stroke-width="2"/>
+      </g>
+      ${NINJA({hx: 260, hy: 88,
+        tail: "M250 84 C236 78 226 86 212 80", tail2: "M250 87 C238 88 230 96 218 94",
+        torso: "M257 101 L246 122", sash: "M257 101 L246 122",
+        legs: "M246 122 L224 132 L206 148 M246 122 L268 131 L280 148",
+        arm: "M258 104 L276 108 L290 110",
+        hilt: "M287 110 L295 111", blade: "M295 111 L316 114"})}
+    </g>
+
+    <!-- frame 3: halves part, reports fall -->
+    <g class="lf-f lf-f3">
+      <g class="lf-half-top"><g clip-path="url(#lfTop)">${FOLDER}</g></g>
+      <g class="lf-half-bot"><g clip-path="url(#lfBot)">${FOLDER}</g></g>
+      ${PAPER(160, -34, -38, 0)}${PAPER(178, -8, 24, 60)}${PAPER(194, 18, -16, 20)}${PAPER(206, 40, 42, 90)}${PAPER(170, 6, 70, 130)}
+      ${NINJA({hx: 268, hy: 74,
+        tail: "M258 70 C246 64 240 72 228 66", tail2: "M258 73 C248 74 242 82 232 80",
+        torso: "M266 88 L262 113", sash: "M266 88 L262 113",
+        legs: "M262 113 L252 130 L248 148 M262 113 L274 130 L280 148",
+        arm: "M266 93 L252 104 L242 110",
+        hilt: "M245 109 L238 113", blade: "M238 113 L200 134"})}
+    </g>
+  </${"svg"}>`;
+
+  const CSS = `
+  #acme-loader{position:fixed;inset:0;z-index:2147481500;display:grid;place-items:center;
+    background:radial-gradient(circle at 50% 42%,rgba(255,255,255,.97) 0,rgba(255,255,255,.95) 40%,rgba(253,241,246,.96) 100%);
+    backdrop-filter:blur(6px);opacity:0;visibility:hidden;transition:opacity .22s ease,visibility 0s linear .22s}
+  #acme-loader.on{opacity:1;visibility:visible;transition:opacity .16s ease}
+  #acme-loader .lf-box{display:flex;flex-direction:column;align-items:center;gap:14px}
+  #acme-loader .lf-logo{width:72px;height:72px;object-fit:contain;filter:drop-shadow(0 8px 22px rgba(47,111,181,.3))}
+  #acme-loader .lf-scene{width:min(420px,82vw);height:auto;overflow:visible}
+  #acme-loader .lf-word{font:400 11px/1 "Syncopate","IBM Plex Sans",sans-serif;letter-spacing:.42em;text-transform:uppercase;color:#14213d}
+  #acme-loader .lf-word i{font-style:normal;animation:lf-dot 1.2s steps(1) infinite}
+  #acme-loader .lf-word i:nth-child(2){animation-delay:.2s}#acme-loader .lf-word i:nth-child(3){animation-delay:.4s}
+  #acme-loader .lf-bar{display:flex;gap:4px}
+  #acme-loader .lf-bar b{width:14px;height:6px;border-radius:1.5px;background:rgba(20,33,61,.1);animation:lf-blk ${CYCLE_MS}ms steps(1) infinite}
+  ${[...Array(8).keys()].map(i => `#acme-loader .lf-bar b:nth-child(${i + 1}){animation-delay:${i * CYCLE_MS / 8}ms}`).join("")}
+  #acme-loader .lf-f{opacity:0}
+  #acme-loader.on .lf-f1{animation:lf-f1 ${CYCLE_MS}ms infinite}
+  #acme-loader.on .lf-f2{animation:lf-f2 ${CYCLE_MS}ms infinite}
+  #acme-loader.on .lf-f3{animation:lf-f3 ${CYCLE_MS}ms infinite}
+  #acme-loader.on .lf-half-top{animation:lf-top ${CYCLE_MS}ms infinite;transform-box:view-box;transform-origin:185px 100px}
+  #acme-loader.on .lf-half-bot{animation:lf-bot ${CYCLE_MS}ms infinite;transform-box:view-box;transform-origin:185px 100px}
+  #acme-loader.on .lf-paper{animation:lf-paper ${CYCLE_MS}ms infinite;transform-box:fill-box;transform-origin:center}
+  @keyframes lf-f1{0%,39.9%{opacity:1}40%,100%{opacity:0}}
+  @keyframes lf-f2{0%,39.9%{opacity:0}40%,59.9%{opacity:1}60%,100%{opacity:0}}
+  @keyframes lf-f3{0%,59.9%{opacity:0}60%,100%{opacity:1}}
+  @keyframes lf-top{0%,60%{transform:none}100%{transform:translate(12px,-10px) rotate(7deg)}}
+  @keyframes lf-bot{0%,60%{transform:none}100%{transform:translate(-8px,8px) rotate(-6deg)}}
+  @keyframes lf-paper{0%,60%{transform:translate(0,-24px) rotate(0);opacity:0}66%{opacity:1}100%{transform:translate(var(--dx),34px) rotate(var(--r));opacity:.15}}
+  @keyframes lf-dot{0%{opacity:0}50%{opacity:1}}
+  @keyframes lf-blk{0%{background:rgba(20,33,61,.1)}12.5%{background:linear-gradient(90deg,#2f6fb5,#e07aa5)}100%{background:linear-gradient(90deg,#2f6fb5,#e07aa5)}}
+  @media (prefers-reduced-motion: reduce){#acme-loader.on .lf-f3{animation:none;opacity:1}#acme-loader.on .lf-f1,#acme-loader.on .lf-f2{animation:none}}
+  `;
+
+  const st = document.createElement("style");
+  st.textContent = CSS;
+  document.head.appendChild(st);
+  const el = document.createElement("div");
+  el.id = "acme-loader";
+  el.setAttribute("aria-hidden", "true");
+  el.innerHTML = `<div class="lf-box">${LOGO ? `<img class="lf-logo" src="${LOGO}" alt="">` : ""}${SCENE}
+    <div class="lf-word">Loading<i>.</i><i>.</i><i>.</i></div>
+    <div class="lf-bar">${"<b></b>".repeat(8)}</div></div>`;
+  document.body.appendChild(el);
+
+  let shownAt = 0, hideTimer = 0, maxTimer = 0;
+  function show() {
+    clearTimeout(hideTimer); clearTimeout(maxTimer);
+    if (!el.classList.contains("on")) shownAt = Date.now();
+    el.classList.add("on");
+    maxTimer = setTimeout(hide, MAX_MS);  // never trap the user
+  }
+  function hide() {
+    clearTimeout(hideTimer); clearTimeout(maxTimer);
+    el.classList.remove("on");
+    try { sessionStorage.removeItem(FLAG); } catch (e) {}
+  }
+  function done() {
+    if (!el.classList.contains("on")) return;
+    const wait = Math.max(0, MIN_MS - (Date.now() - shownAt));
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(hide, wait);
+  }
+  window.acmeLoader = { show, hide, done };
+
+  // A click on a link to another page of this app (top navigation or the pages' own buttons).
+  document.addEventListener("click", (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const a = e.target.closest && e.target.closest("a[href]");
+    if (!a || a.target === "_blank" || a.hasAttribute("download")) return;
+    let url;
+    try { url = new URL(a.getAttribute("href"), location.href); } catch (err) { return; }
+    if (url.origin !== location.origin || url.pathname === location.pathname || url.pathname.startsWith("/media/")) return;
+    try { sessionStorage.setItem(FLAG, String(Date.now())); } catch (err) {}
+    show();
+  }, true);
+
+  // A link that reloaded the whole page: keep the screen up until the new page is ready.
+  try {
+    const t = Number(sessionStorage.getItem(FLAG) || 0);
+    if (t && Date.now() - t < 6000) show();
+  } catch (e) {}
+})();
+</script>
