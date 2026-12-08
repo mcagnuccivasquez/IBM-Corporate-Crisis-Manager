@@ -453,3 +453,34 @@ def test_a_signal_that_is_never_set_changes_nothing(tmp_cases):
     import threading
     r = pipeline.run_turn(TEXT_V1, agents=agents(), cancel=threading.Event())
     assert r.new_version and not r.cancelled
+
+
+def test_a2_revise_compares_with_the_previous_version_not_its_own_draft(tmp_cases):
+    """CASE-001 via Orchestrate: A4 sent A2 back on a v1; the second A2 run read its own first
+    draft as "the previous assessment" and wrote "Likelihood raised from 2 to 3" on a v1."""
+    seen = []  # what each A2 call sees as the previous reputational assessment
+
+    def a2_spy(state, turn, domain):
+        if domain == "reputational":
+            prev_block = state.impacts.reputational
+            seen.append((state.version, prev_block.likelihood if prev_block else None))
+        out = stubs.a2(state, turn, domain)
+        return out.model_copy(update={"likelihood": 3, "score": out.severity * 3}) if state.version == 2 else out
+
+    calls = {"a4": 0}
+
+    def a4_revise_a2_once(state, turn):
+        calls["a4"] += 1
+        out = stubs.a4(state, turn)
+        if calls["a4"] in (1, 3):  # first A4 run of v1 and of v2
+            out.qa.verdict = "REVISE"
+            out.qa.issues = [i.model_copy(update={"blocking": False}) for i in out.qa.issues] + [
+                out.qa.issues[0].model_copy(update={"target": "A2a", "item_id": None, "blocking": True,
+                                                    "problem": "rescore"})]
+        return out
+
+    a = agents(a2=a2_spy, a4=a4_revise_a2_once)
+    r1 = pipeline.run_turn(TEXT_V1, agents=a)
+    v1_likelihood = pipeline.load_state(r1.case_id, 1).impacts.reputational.likelihood
+    pipeline.run_turn("Lab: one sample of batch B shut down late", case_id=r1.case_id, agents=a)
+    assert seen == [(1, None), (1, None), (2, v1_likelihood), (2, v1_likelihood)]
