@@ -274,3 +274,71 @@ def test_reconnect_works_on_the_validation_retry_too(no_wait):
     assert llm.call_structured("A3", "p", "x", Out, client=client).summary == "ok"
     assert len(client.calls) == 3 and client.calls[1]["messages"] == client.calls[2]["messages"]
     assert len(client.calls[2]["messages"]) == 3  # user, assistant (bad JSON), correction request
+
+
+# ---------------------------------------------------------------------------
+# Stop button: the call ends on the next streamed event, before the final message
+# ---------------------------------------------------------------------------
+
+class _StopAfter:
+    """A stream that sets the Stop signal after its 2nd event and counts what it yielded."""
+
+    def __init__(self, event):
+        self.event, self.seen, self.closed = event, 0, False
+        self.beta = SimpleNamespace(messages=SimpleNamespace(stream=self._stream))
+
+    def _stream(self, **kwargs):
+        outer = self
+
+        class _Stream:
+            def __iter__(self_inner):
+                for i in range(1000):
+                    outer.seen += 1
+                    if i == 1:
+                        outer.event.set()
+                    yield i
+
+            def get_final_message(self_inner):
+                raise AssertionError("a stopped call must not read the final message")
+
+        class _Ctx:
+            def __enter__(self_inner):
+                return _Stream()
+
+            def __exit__(self_inner, *exc):
+                outer.closed = True
+                return False
+
+        return _Ctx()
+
+
+def test_stop_ends_a_streaming_call_at_once():
+    import threading
+    event = threading.Event()
+    client = _StopAfter(event)
+    token = llm.CANCEL.set(event)
+    try:
+        with pytest.raises(llm.TurnCancelled):
+            llm.call_structured("A3", "p", "x", Out, client=client)
+    finally:
+        llm.CANCEL.reset(token)
+    assert client.seen == 2 and client.closed  # stopped on the event after the signal; connection closed
+
+
+def test_stop_before_a_call_sends_nothing():
+    import threading
+    event = threading.Event()
+    event.set()
+    client = FakeClient(_response(GOOD))
+    token = llm.CANCEL.set(event)
+    try:
+        with pytest.raises(llm.TurnCancelled):
+            llm.call_structured("A3", "p", "x", Out, client=client)
+    finally:
+        llm.CANCEL.reset(token)
+    assert client.calls == []
+
+
+def test_stop_is_not_an_ordinary_exception():
+    """Agents fall back on `except Exception`; that must not swallow a Stop."""
+    assert not issubclass(llm.TurnCancelled, Exception)

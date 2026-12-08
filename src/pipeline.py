@@ -21,6 +21,7 @@ inputs/ (uploaded files), case_meta.json (focus between versions), trace.jsonl (
 from __future__ import annotations
 
 import argparse
+import contextvars
 import importlib
 import json
 import logging
@@ -28,6 +29,7 @@ import os
 import re
 import shutil
 import sys
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -57,7 +59,7 @@ from src.contracts import (
 )
 from src.diff import build_changelog_entry
 from src.kb import ROOT
-from src.llm import call_structured, cases_dir, load_prompt
+from src.llm import CANCEL, TurnCancelled, call_structured, cases_dir, check_cancel, load_prompt
 
 log = logging.getLogger("acme.pipeline")
 
@@ -384,6 +386,7 @@ class TurnResult:
     pdf_path: str | None = None
     error: str | None = None
     agents_used: dict[str, str] = field(default_factory=dict)
+    cancelled: bool = False  # the user pressed Stop; nothing was saved
 
 
 def _as(model: type[BaseModel], value: Any) -> Any:
@@ -395,6 +398,7 @@ def _as(model: type[BaseModel], value: Any) -> Any:
 
 
 def _step(on_step: Callable[[str], None] | None, name: str) -> None:
+    check_cancel()
     log.info("step %s", name)
     if on_step:
         on_step(name)
@@ -408,9 +412,56 @@ def run_turn(
     agents: AgentSet | None = None,
     use_stubs: bool = False,
     on_step: Callable[[str], None] | None = None,
+    cancel: threading.Event | None = None,
 ) -> TurnResult:
-    """Run one chat turn. Never raises for agent/LLM failures: returns TurnResult.error."""
+    """Run one chat turn. Never raises for agent/LLM failures: returns TurnResult.error.
+
+    `cancel`: set it (from another thread, e.g. the UI's Stop button) to stop the turn. It is
+    checked between steps and on every streamed LLM event; a stopped turn saves no version
+    and returns TurnResult.cancelled."""
+    token = CANCEL.set(cancel)
+    created: list[str] = []  # the case ID this turn opened, if it started a new case
+    try:
+        return _run_turn(user_text, attachments, case_id, agents=agents, use_stubs=use_stubs,
+                         on_step=on_step, created=created)
+    except TurnCancelled:
+        log.info("turn stopped by the user")
+        for new_id in created:
+            _drop_unsaved_case(new_id)
+        version = latest_version(case_id) if case_id else 0
+        return TurnResult(case_id, version, False, [], "Run stopped. No new report version was saved.",
+                          cancelled=True)
+    finally:
+        CANCEL.reset(token)
+
+
+def _drop_unsaved_case(case_id: str) -> None:
+    """A new case stopped before its first version: remove the folder this turn created
+    (uploaded files, trace) so the case number is not skipped. Never touches a case that has
+    a saved version or chat."""
+    d = case_dir(case_id)
+    if d.is_dir() and not latest_version(case_id) and not (d / "chat.jsonl").exists():
+        shutil.rmtree(d, ignore_errors=True)
+
+
+def _run_turn(
+    user_text: str,
+    attachments: list[str | Path],
+    case_id: str | None,
+    *,
+    agents: AgentSet | None,
+    use_stubs: bool,
+    on_step: Callable[[str], None] | None,
+    created: list[str],
+) -> TurnResult:
     agents = agents or load_agents(use_stubs)
+
+    def open_case(current: str | None) -> str:
+        if current:
+            return current
+        new_id = next_case_id()
+        created.append(new_id)
+        return new_id
     attachments = [Path(a) for a in attachments]
     step = "A0 intent"
     try:
@@ -425,7 +476,7 @@ def run_turn(
         # QUESTION / focus-only: no new version
         if not VERSIONED_INTENTS & set(intents):
             if "SET_FOCUS" in intents and intent.focus:
-                case_id = case_id or next_case_id()
+                case_id = open_case(case_id)
                 _save_meta(case_id, {**_load_meta(case_id), "focus": intent.focus})
                 reply = f"Focus set to “{intent.focus}”. It will shape the next report version (it never changes the risk scores)."
             else:
@@ -439,7 +490,7 @@ def run_turn(
                               state=prev, agents_used=agents.used)
 
         # Versioned turn
-        case_id = case_id or next_case_id()
+        case_id = open_case(case_id)
         meta = _load_meta(case_id)
         if "SET_FOCUS" in intents and intent.focus:
             meta["focus"] = intent.focus
@@ -474,7 +525,8 @@ def run_turn(
         def run_a2(domains: tuple[Domain, ...] = DOMAINS) -> None:
             snap = snapshot()
             with ThreadPoolExecutor(max_workers=len(domains)) as pool:
-                futures = {d: pool.submit(agents.a2, snap, turn, d) for d in domains}
+                # each thread gets a copy of this context, so the Stop signal reaches it
+                futures = {d: pool.submit(contextvars.copy_context().run, agents.a2, snap, turn, d) for d in domains}
                 for d, fut in futures.items():
                     setattr(state.impacts, d, _as(DomainImpact, fut.result()))
 

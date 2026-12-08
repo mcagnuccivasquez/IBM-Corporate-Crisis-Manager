@@ -401,3 +401,55 @@ def test_stub_intents():
     assert stubs.classify_intent("Why?", True)["intents"] == ["NEW_INFO"]
     assert "CLOSE" in stubs.classify_intent("ok, close the case", False)["intents"]
     assert stubs.classify_intent("A new article appeared", False)["intents"] == ["NEW_INFO"]
+
+
+# ---------------------------------------------------------------------------
+# Stop button (run_turn(cancel=...))
+# ---------------------------------------------------------------------------
+
+def test_stop_during_a2_on_a_new_case_saves_nothing(tmp_cases):
+    """Stop while the three A2 lenses run (in threads): the signal reaches them, nothing is
+    saved, and the new case's folder is removed so the next case keeps the number."""
+    import threading
+
+    from src import llm
+    stop = threading.Event()
+
+    def a2_then_stop(state, turn, domain):
+        stop.set()
+        llm.check_cancel()  # what the streaming loop does on its next event
+        raise AssertionError("not reached")
+
+    steps = []
+    r = pipeline.run_turn(TEXT_V1, agents=agents(a2=a2_then_stop), on_step=steps.append, cancel=stop)
+    assert r.cancelled and not r.new_version and r.error is None and r.case_id is None
+    assert "stopped" in r.reply.lower()
+    assert "A2 impacts (3 in parallel)" in steps and "A3 actions" not in steps
+    assert not (tmp_cases / "CASE-001").exists()
+    assert pipeline.run_turn(TEXT_V1, agents=agents()).case_id == "CASE-001"
+
+
+def test_stop_on_an_existing_case_keeps_its_versions(tmp_cases):
+    import threading
+    pipeline.run_turn(TEXT_V1, agents=agents())
+    stop = threading.Event()
+
+    def a3_swallowing(state, turn):
+        stop.set()
+        try:  # an agent's broad fallback must not swallow the Stop
+            from src import llm
+            llm.check_cancel()
+        except Exception:  # noqa: BLE001
+            raise AssertionError("TurnCancelled was caught as an Exception")
+        return stubs.a3(state, turn)
+
+    r = pipeline.run_turn("Lab: batch A within spec", case_id="CASE-001",
+                          agents=agents(a3=a3_swallowing), cancel=stop)
+    assert r.cancelled and r.case_id == "CASE-001" and r.version == 1
+    assert sorted(p.name for p in (tmp_cases / "CASE-001").glob("state_v*.json")) == ["state_v1.json"]
+
+
+def test_a_signal_that_is_never_set_changes_nothing(tmp_cases):
+    import threading
+    r = pipeline.run_turn(TEXT_V1, agents=agents(), cancel=threading.Event())
+    assert r.new_version and not r.cancelled

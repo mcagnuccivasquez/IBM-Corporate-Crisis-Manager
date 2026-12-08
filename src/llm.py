@@ -33,6 +33,7 @@ Errors raised (all subclasses of LLMError, never a bare crash):
 from __future__ import annotations
 
 import base64
+import contextvars
 import json
 import mimetypes
 import os
@@ -50,6 +51,25 @@ from pydantic import BaseModel, ValidationError
 from src.kb import ROOT, load_kb_block
 
 T = TypeVar("T", bound=BaseModel)
+
+
+class TurnCancelled(BaseException):
+    """The user pressed Stop. A BaseException (like KeyboardInterrupt) so that an agent's
+    `except Exception` fallback can't swallow it; run_turn catches it."""
+
+
+# The Stop signal of the turn running in this context (set by pipeline.run_turn). Checked
+# before each call and on every streamed event, so a stopped call ends within a second and
+# no more output is billed.
+CANCEL: contextvars.ContextVar[threading.Event | None] = contextvars.ContextVar("acme_cancel", default=None)
+
+
+def check_cancel() -> None:
+    """Raise TurnCancelled if the user stopped the current turn."""
+    event = CANCEL.get()
+    if event is not None and event.is_set():
+        raise TurnCancelled()
+
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
 
 # Hybrid setup (D-012): reasoning agents on the main model, simple calls on the light one.
@@ -274,6 +294,7 @@ def call_structured(
             if reconnect:
                 record["reconnect"] = reconnect
             streaming = False  # True once the first event arrived (the SDK's own retries no longer apply)
+            check_cancel()
             try:
                 with client.beta.messages.stream(
                     model=model,
@@ -287,6 +308,7 @@ def call_structured(
                     if hasattr(type(stream), "__iter__"):  # real SDK stream: consume the events
                         for _event in stream:
                             streaming = True
+                            check_cancel()  # leaving the `with` closes the connection
                     response = stream.get_final_message()
                 break
             except anthropic.APIError as e:

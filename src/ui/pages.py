@@ -40,7 +40,7 @@ TEAM_CSS = """
 .tm-card:hover .tm-av{transform:rotate(-8deg) scale(1.06)}
 .tm-av span{width:100%;height:100%;border-radius:50%;display:grid;place-items:center;background:#fff;color:var(--ink);font-size:26px;font-weight:500;letter-spacing:-.02em}
 .tm-card h3{font-size:24px;font-weight:600;margin:0;letter-spacing:-.02em}
-.tm-role{font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--sky);margin:6px 0 14px}
+.tm-role{font-family:var(--label);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--sky);margin:6px 0 14px}
 .tm-card p{color:var(--ink-soft);font-size:14px;margin:0 0 16px}
 .tm-agents{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:22px}
 .tm-li{margin-top:auto;align-self:flex-start;padding:10px 18px;font-size:14px}
@@ -95,9 +95,7 @@ def test_results() -> None:
 
     from src import scorecard
 
-    st.html('<div style="font-family:\'IBM Plex Mono\',monospace;font-size:11px;letter-spacing:.18em;text-transform:uppercase;'
-            'color:#2f6fb5;display:flex;align-items:center;gap:10px;margin-top:8px"><span style="width:28px;height:2px;'
-            'background:linear-gradient(90deg,#2f6fb5,#8b7cdc,#e07aa5)"></span>Evaluation</div>')
+    theme.eyebrow("Evaluation")
     st.header("Test results")
     st.markdown("We test the agents against three scenarios with known right answers (`tests/scenarios/`): "
                 "**S1** PCX-100 overheating (4 turns), **S2** SafeCam unauthorised access (2 turns) and **S3** a misleading "

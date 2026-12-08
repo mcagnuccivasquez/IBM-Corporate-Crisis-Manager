@@ -1,0 +1,74 @@
+<!-- Stop button burst (crisis_manager.py). Built on document.body by script so it keeps
+     playing while Streamlit redraws the chat. NONCE makes each click a new element. -->
+<span class="acme-stopfx-trigger" data-nonce="{{NONCE}}" hidden></span>
+<script>
+(function () {
+  const old = document.getElementById("acme-stopfx");
+  if (old) old.remove();
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const css = `
+  #acme-stopfx{position:fixed;inset:0;z-index:2147482500;pointer-events:none;display:grid;place-items:center;overflow:hidden}
+  #acme-stopfx .sf-flash{position:absolute;inset:0;background:radial-gradient(circle at 50% 50%,rgba(224,122,165,.30),rgba(220,60,61,.10) 35%,transparent 65%);
+    animation:sf-flash .55s ease-out forwards}
+  #acme-stopfx .sf-slash{position:absolute;left:-30%;top:50%;width:160%;height:4px;margin-top:-2px;
+    background:linear-gradient(90deg,transparent,#2f6fb5 20%,#8b7cdc 50%,#e07aa5 80%,transparent);
+    box-shadow:0 0 18px rgba(224,122,165,.9);transform:rotate(-14deg) scaleX(0);transform-origin:left;
+    animation:sf-slash .32s cubic-bezier(.7,0,.2,1) forwards}
+  #acme-stopfx .sf-core{position:relative;width:120px;height:120px;display:grid;place-items:center}
+  #acme-stopfx .sf-ring{position:absolute;inset:0;border-radius:50%;border:3px solid #e07aa5;opacity:0;
+    animation:sf-ring .7s cubic-bezier(.2,.8,.2,1) forwards}
+  #acme-stopfx .sf-ring.r2{border-color:#8b7cdc;animation-delay:.09s}
+  #acme-stopfx .sf-ring.r3{border-color:#2f6fb5;border-width:2px;animation-delay:.18s}
+  #acme-stopfx .sf-spark{position:absolute;left:50%;top:50%;width:3px;height:26px;margin:-13px 0 0 -1.5px;border-radius:3px;
+    background:linear-gradient(#fff,#e07aa5);opacity:0;animation:sf-spark .5s cubic-bezier(.1,.7,.3,1) forwards}
+  #acme-stopfx .sf-square{width:58px;height:58px;border-radius:14px;background:linear-gradient(135deg,#dc3c3d,#e07aa5);
+    box-shadow:0 0 0 6px rgba(255,255,255,.9),0 18px 40px -8px rgba(220,60,61,.7);
+    animation:sf-slam .5s cubic-bezier(.2,1.6,.4,1) forwards}
+  #acme-stopfx .sf-word{position:absolute;top:calc(50% + 78px);font:600 13px/1 "Syncopate","IBM Plex Sans",sans-serif;
+    letter-spacing:.9em;text-transform:uppercase;color:#14213d;opacity:0;animation:sf-word .45s .12s cubic-bezier(.2,.8,.2,1) forwards}
+  #acme-stopfx.sf-out{opacity:0;transition:opacity .28s ease}
+  @keyframes sf-flash{0%{opacity:0}15%{opacity:1}100%{opacity:0}}
+  @keyframes sf-slash{0%{transform:rotate(-14deg) scaleX(0);opacity:1}60%{transform:rotate(-14deg) scaleX(1);opacity:1}100%{transform:rotate(-14deg) scaleX(1);opacity:0}}
+  @keyframes sf-ring{0%{transform:scale(.3);opacity:1}100%{transform:scale(4.2);opacity:0}}
+  @keyframes sf-spark{0%{opacity:1;transform:rotate(var(--a)) translateY(-30px) scaleY(1)}100%{opacity:0;transform:rotate(var(--a)) translateY(-150px) scaleY(.2)}}
+  @keyframes sf-slam{0%{transform:scale(2.4) rotate(-25deg);opacity:0}55%{transform:scale(.86) rotate(4deg);opacity:1}100%{transform:scale(1) rotate(0)}}
+  @keyframes sf-word{0%{opacity:0;letter-spacing:1.6em}100%{opacity:1;letter-spacing:.42em}}
+  @keyframes sf-shake{0%,100%{transform:none}20%{transform:translate(-7px,3px)}40%{transform:translate(6px,-4px)}60%{transform:translate(-4px,2px)}80%{transform:translate(3px,-1px)}}
+  .acme-shake{animation:sf-shake .34s cubic-bezier(.36,.07,.19,.97)}
+  `;
+  if (!document.getElementById("acme-stopfx-css")) {
+    const st = document.createElement("style");
+    st.id = "acme-stopfx-css";
+    st.textContent = css;
+    document.head.appendChild(st);
+  }
+
+  const fx = document.createElement("div");
+  fx.id = "acme-stopfx";
+  fx.setAttribute("aria-hidden", "true");
+  let sparks = "";
+  if (!reduce) {
+    for (let i = 0; i !== 14; i++) {
+      const a = (360 / 14) * i + (i % 2 ? 6 : -6);
+      sparks += '<i class="sf-spark" style="--a:' + a + 'deg;animation-delay:' + (0.04 + (i % 3) * 0.03) + 's"></i>';
+    }
+  }
+  fx.innerHTML = (reduce ? "" : '<div class="sf-flash"></div><div class="sf-slash"></div>') +
+    '<div class="sf-core">' + (reduce ? "" : '<i class="sf-ring"></i><i class="sf-ring r2"></i><i class="sf-ring r3"></i>') +
+    sparks + '<div class="sf-square"></div></div><div class="sf-word">Run stopped</div>';
+  document.body.appendChild(fx);
+
+  if (!reduce) {
+    const main = document.querySelector('[data-testid="stMain"]');
+    if (main) {
+      main.classList.remove("acme-shake");
+      void main.offsetWidth;  // restart the animation
+      main.classList.add("acme-shake");
+      setTimeout(() => main.classList.remove("acme-shake"), 400);
+    }
+  }
+  setTimeout(() => fx.classList.add("sf-out"), reduce ? 900 : 950);
+  setTimeout(() => fx.remove(), reduce ? 1250 : 1300);
+})();
+</script>

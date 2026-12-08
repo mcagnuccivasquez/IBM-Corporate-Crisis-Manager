@@ -40,3 +40,4 @@ nav = st.navigation(
     position="top",
 )
 nav.run()
+theme.page_ready()

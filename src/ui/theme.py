@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import re
+import time
 from functools import lru_cache
 from pathlib import Path
 
@@ -96,11 +97,24 @@ def show_html(html: str) -> None:
     st.html(_armor_scripts(_armor_svgs(html)), unsafe_allow_javascript=True)
 
 
+def eyebrow(text: str) -> None:
+    """Small gradient-dash label above a page title (.acme-eyebrow in site.css)."""
+    st.html(f'<div class="acme-eyebrow" style="margin-top:8px">{text}</div>')
+
+
 def apply_global() -> None:
     """Global CSS, the sakura background and the one-time intro overlay. Call once per run."""
     st.html(f"<style>{asset('site.css')}</style>")
     show_html(asset("sakura.html"))
     show_html(fill(asset("intro.html"), LOGO=logo_data_uri(), WORDMARK=PRODUCT_NAME))
+    show_html(fill(asset("loader.html"), LOGO=logo_data_uri()))
+
+
+def page_ready() -> None:
+    """Hide the page-change loading screen (loader.html). Called once the page's main content
+    is drawn: at the end of every run (app.py) and before the Crisis Manager waits on a run."""
+    show_html(f'<span class="acme-ready" data-t="{time.time_ns()}" hidden></span>'
+              "<script>window.acmeLoader && window.acmeLoader.done();</script>")
 
 
 def render_page(body_html: str, *, orb: bool = False) -> None:
