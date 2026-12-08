@@ -50,6 +50,7 @@ from src.contracts import (
     Closure,
     Domain,
     DomainImpact,
+    Impacts,
     Intent,
     QAIssue,
     Report,
@@ -523,7 +524,11 @@ def _run_turn(
             state.turn_input.attachments = [ids.get(p, p) for p in saved]
 
         def run_a2(domains: tuple[Domain, ...] = DOMAINS) -> None:
+            # A2 explains changes against the PREVIOUS version's assessment (none on v1). On an
+            # A4 revise run state.impacts already holds this version's first draft, which A2 read
+            # as "the previous assessment" ("raised from 2 to 3" on a v1: CASE-001 via Orchestrate).
             snap = snapshot()
+            snap.impacts = prev.impacts.model_copy(deep=True) if prev else Impacts()
             with ThreadPoolExecutor(max_workers=len(domains)) as pool:
                 # each thread gets a copy of this context, so the Stop signal reaches it
                 futures = {d: pool.submit(contextvars.copy_context().run, agents.a2, snap, turn, d) for d in domains}

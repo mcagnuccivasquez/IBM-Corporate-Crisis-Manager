@@ -4,7 +4,7 @@
 #
 #   orchestrate agents import -f orchestrate/acme_crisis_desk.yaml   (after acme_crisis_manager.yaml)
 #
-# `llm`: any model your Orchestrate instance offers (check with `orchestrate models list`).
+# `llm`: any model your Orchestrate instance offers (`orchestrate models list`); this is the default one.
 spec_version: v1
 kind: native
 name: acme_crisis_desk
@@ -18,7 +18,7 @@ instructions: >
   its answer to the user exactly as it is, including the case ID and the report link. Do not
   summarise, change or add to its assessment. For greetings, explain in one sentence that the
   user can describe an incident to start a case.
-llm: watsonx/meta-llama/llama-3-2-90b-vision-instruct
+llm: groq/openai/gpt-oss-120b
 style: default
 collaborators:
   - acme_crisis_manager

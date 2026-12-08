@@ -24,3 +24,6 @@ UseCase2-20261120T205359Z-1-001/
 
 # local Claude Code settings
 .claude/settings.local.json
+
+# Orchestrate registration copies with the real token (never commit)
+orchestrate/*.local.yaml
