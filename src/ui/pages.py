@@ -10,18 +10,18 @@ from html import escape
 
 from src.ui import theme
 
-# Team: fill in each LinkedIn URL when available (None shows "coming soon").
+# Team: LinkedIn profiles (None shows "coming soon").
 TEAM = [
     {"name": "Matteo", "role": "Project lead · Director", "agents": ["A0 Case Orchestrator", "Foundations & app"],
-     "about": "Architecture, shared contract, Claude wrapper, the orchestration pipeline and this app.", "linkedin": None},
+     "about": "Architecture, shared contract, Claude wrapper, the orchestration pipeline and this app.", "linkedin": "https://www.linkedin.com/in/matteo-cagnucci-vasquez-026494404/"},
     {"name": "Giacomo", "role": "Evidence", "agents": ["A1 Evidence Analyst"],
-     "about": "Reads every upload, registers sources and rates each claim, from confirmed to misleading.", "linkedin": None},
+     "about": "Reads every upload, registers sources and rates each claim, from confirmed to misleading.", "linkedin": "https://www.linkedin.com/in/giacomo-castelmare-7a248a3a3/"},
     {"name": "Junda", "role": "Impact & risk", "agents": ["A2 Impact Assessors", "Risk engine"],
-     "about": "Severity × Likelihood in three domains and the code that turns scores into the risk level.", "linkedin": None},
+     "about": "Severity × Likelihood in three domains and the code that turns scores into the risk level.", "linkedin": "https://www.linkedin.com/in/junda-ye-517b5130a"},
     {"name": "Serdar", "role": "Actions & reporting", "agents": ["A3 Action Planner", "A5 Report Writer"],
-     "about": "The action register with owners and approvals, and the versioned PDF report.", "linkedin": None},
+     "about": "The action register with owners and approvals, and the versioned PDF report.", "linkedin": "https://www.linkedin.com/in/serdar-akta%C5%9F-6a6563203"},
     {"name": "Alibek", "role": "Quality", "agents": ["A4 Critic & Outlook", "Test scenarios S1–S3"],
-     "about": "The critic that checks every report against known traps, and the scenarios we test against.", "linkedin": None},
+     "about": "The critic that checks every report against known traps, and the scenarios we test against.", "linkedin": "https://www.linkedin.com/in/alibek-nuralsha-21888a454"},
 ]
 
 LINKEDIN_ICON = ('<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.45 20.45h-3.56'
