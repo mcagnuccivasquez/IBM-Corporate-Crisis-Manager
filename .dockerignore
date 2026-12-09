@@ -11,7 +11,9 @@ __pycache__/
 .pytest_cache/
 .claude/
 # tests are not shipped, except the stub agents' fixture answers (src/agents/stubs.py reads them)
+# and the scenario messages the Test results page matches saved runs against (src/scorecard.py)
 tests/*
 !tests/fixtures/
+!tests/scenarios/
 docs/
 sessions/

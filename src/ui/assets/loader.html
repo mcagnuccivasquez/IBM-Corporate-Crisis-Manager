@@ -139,8 +139,19 @@
     <div class="lf-bar">${"<b></b>".repeat(8)}</div></div>`;
   document.body.appendChild(el);
 
+  // Chart tooltips (Vega, e.g. the Case timeline) live on document.body. If the chart goes away
+  // while its tooltip shows (dialog closed, page changed), nothing hides it and it stays stuck on
+  // screen. Hide it when the pointer is not over a chart, and on every page change.
+  function clearTips() {
+    document.querySelectorAll("#vg-tooltip-element.visible").forEach((t) => t.classList.remove("visible"));
+  }
+  document.addEventListener("pointermove", (e) => {
+    if (!(e.target.closest && e.target.closest(".vega-embed"))) clearTips();
+  }, { passive: true });
+
   let shownAt = 0, hideTimer = 0, maxTimer = 0;
   function show() {
+    clearTips();
     clearTimeout(hideTimer); clearTimeout(maxTimer);
     if (!el.classList.contains("on")) shownAt = Date.now();
     el.classList.add("on");
@@ -152,6 +163,7 @@
     try { sessionStorage.removeItem(FLAG); } catch (e) {}
   }
   function done() {
+    clearTips();
     if (!el.classList.contains("on")) return;
     const wait = Math.max(0, MIN_MS - (Date.now() - shownAt));
     clearTimeout(hideTimer);
