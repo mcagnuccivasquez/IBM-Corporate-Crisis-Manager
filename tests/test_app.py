@@ -119,3 +119,15 @@ def test_docker_image_keeps_the_stub_fixtures():
     lines = [l.strip() for l in (Path(__file__).resolve().parent.parent / ".dockerignore").read_text(encoding="utf-8").splitlines()]
     assert "tests/" not in lines and "tests" not in lines
     assert "!tests/fixtures/" in lines
+
+
+def test_docker_image_keeps_the_scenarios():
+    """The Test results page matches saved runs against tests/scenarios/; without it the public
+    site showed "No saved scenario runs yet" after real S1/S2 runs (Railway, 9 Dec)."""
+    from pathlib import Path
+
+    from src import scorecard
+
+    lines = [l.strip() for l in (Path(__file__).resolve().parent.parent / ".dockerignore").read_text(encoding="utf-8").splitlines()]
+    assert "!tests/scenarios/" in lines
+    assert set(scorecard.scenario_messages()) == {"S1", "S2", "S3"}
