@@ -3,10 +3,10 @@
 | Field | Value |
 |---|---|
 | Who | Matteo (A0 owner, director) |
-| Start → end | 19:34 → … |
+| Start → end | 12-08 19:34 → 12-09 11:45 (closed 12-12) |
 | Tool / LLM | Claude Code (Opus 5.5) |
 | Working on | Final check before the presentation: live S2 and S3 on localhost (all agents real) |
-| Branch | matteo/final-check |
+| Branch | matteo/orchestrate-external-agent (PR #39), matteo/a2-prev-version (#40), matteo/team-linkedin (#41), matteo/public-site-fixes (#42), matteo/final-check-close |
 | Goal | Confirm S2 and S3 still pass after today's changes (D-022, Stop button / background runs, loader, font) |
 
 ## Log
@@ -24,18 +24,31 @@
 - 12-09 11:30 · Two public-site bugs reported by Matteo. (1) Test results page said "No saved scenario runs yet" on Railway: `.dockerignore` drops `tests/` except fixtures, so `tests/scenarios/` (which `src/scorecard.py` matches runs against) wasn't in the image → added `!tests/scenarios/` + guard test (`test_docker_image_keeps_the_scenarios`). (2) Chart tooltip text ("level Critical", "Floors / Team message / Action moves") stuck at the top of every page: the Vega tooltip element stays on document.body, and Streamlit's tooltip CSS goes away with the chart, so it showed as plain text → `site.css` keeps `#vg-tooltip-element` fixed + hidden unless `.visible`, and `loader.html` hides it when the pointer leaves a chart and on page change. Checked in the browser with the old and new code (old: text shown after closing the dialog and after the tab change; new: shown on hover, hidden after). Full suite 523 passed, 2 skipped. Branch `matteo/public-site-fixes`
 
 ## Summary
+Final check before and after the 9 Dec presentation. S2 and S3 passed again, locally and through IBM watsonx Orchestrate: the pipeline is now an external agent (D-023, `src/api.py`, second Railway service). The live Orchestrate run found a real A0 bug (A2 compared a v1 with its own first draft), fixed with a regression test. Team page got LinkedIn links, slide 11 of the deck got a risk matrix. After the presentation, S1 (4 turns) and S2 (2 turns) were run on the public site: both pass. Two public-site bugs found there and fixed (Test results page empty on Railway, stuck chart tooltip).
 
 ## Done
-- 
+- S2 + S3 rechecked (local and via Orchestrate): pass; PDFs checked against the KB, no invented facts
+- watsonx Orchestrate connection (D-023): `src/api.py` external_chat endpoint, Dockerfile `ACME_SERVICE=api`, `orchestrate/` YAMLs + README, Railway service `desirable-rebirth`, agents `acme_crisis_manager` + `acme_crisis_desk` in env `crisis` (PR #39)
+- A2 on revise runs compares with the previous version, not its own draft (PR #40); local agent YAML with the secret git-ignored
+- Team page LinkedIn links (PR #41); CASE-017/018 deleted
+- Presentation slide 11: risk matrix (copy of the deck + PNG, not committed)
+- Public site: S1 = CASE-002 (High → Critical → Critical → High, closed) and S2 = CASE-003 (High, kept open), all pass
+- Public site fixes (PR #42): `tests/scenarios/` shipped in the image (Test results page), chart tooltip no longer stuck; 523 passed, 2 skipped
 
 ## Not done / blockers
-- 
+- Check after "Deploy Latest Commit" on the Railway website service that the Test results tab lists CASE-002 (S1), CASE-003 (S2) and the S3 run
+- Known minor issues, left as is: Appendix C use-vs-mention false alarms ("examples are implying that a password change… proves…", "makes no claim about…"); claim history not always updated on v2 (A4 notes); chat bubble "Top P1 actions" lists the first three by ID, not by importance
+- External D: drive keeps disconnecting (3 times this session); no space for a C: copy
 
 ## Next steps (for whoever picks this up)
-- 
+- Verify the Railway Test results page after the deploy
+- Optional: widen `checks.py` mention detection (phrases like "examples are implying that…"), sort the chat's Top P1 actions by importance
+- Giacomo's open A1 follow-up (attachment paths → `Source.file`, register cited KB sources) is still pending
 
 ## Files touched
-- 
+- New: `src/api.py`, `tests/test_api.py`, `orchestrate/acme_crisis_manager.yaml`, `orchestrate/acme_crisis_desk.yaml`, `orchestrate/README.md`
+- Changed: `src/pipeline.py` (A2 previous version), `Dockerfile`, `requirements.txt`, `.gitignore`, `.dockerignore`, `src/ui/pages.py` (LinkedIn), `src/ui/assets/site.css`, `src/ui/assets/loader.html`, `tests/test_pipeline.py`, `tests/test_app.py`, `PROJECT.md` (D-023), `STATUS.md`, this file
+- Not committed: `assets/group name undecided (with risk matrix).pdf`, `assets/slide11_risk_matrix.png`
 
 ## Needs director review
-- 
+- D-023 (Orchestrate external agent) is already in PROJECT.md §12. Nothing else changes the contract or another agent's interface
